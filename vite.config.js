@@ -37,6 +37,32 @@ export default defineConfig(({ mode }) => {
               }
             })
           })
+          server.middlewares.use('/api/reinfolib', async (req, res) => {
+            res.setHeader('Access-Control-Allow-Origin', '*')
+            res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS')
+            res.setHeader('Access-Control-Allow-Headers', 'Content-Type')
+            if (req.method === 'OPTIONS') { res.statusCode = 200; res.end(); return; }
+            if (req.method !== 'GET') { res.statusCode = 405; res.end(); return; }
+            const apiKey = env.REINFOLIB_API_KEY
+            res.setHeader('Content-Type', 'application/json')
+            if (!apiKey) { res.statusCode = 500; res.end(JSON.stringify({ error: 'REINFOLIB_API_KEY が設定されていません。.env に追加してください。' })); return; }
+            try {
+              const url = new URL(req.url, 'http://localhost')
+              const endpoint = url.searchParams.get('endpoint')
+              if (!['XIT001', 'XIT002', 'XPT002'].includes(endpoint)) { res.statusCode = 400; res.end(JSON.stringify({ error: `不正なendpoint: ${endpoint}` })); return; }
+              url.searchParams.delete('endpoint')
+              const r = await fetch(`https://www.reinfolib.mlit.go.jp/ex-api/external/${endpoint}?${url.searchParams.toString()}`, {
+                headers: { 'Ocp-Apim-Subscription-Key': apiKey },
+              })
+              const text = await r.text()
+              res.statusCode = r.status
+              if (!r.ok) { res.end(JSON.stringify({ error: `不動産情報ライブラリAPIエラー (${r.status}): ${text.slice(0, 200)}` })); return; }
+              res.end(text)
+            } catch (e) {
+              res.statusCode = 500
+              res.end(JSON.stringify({ error: { message: e.message } }))
+            }
+          })
         }
       }
     ],

@@ -78,6 +78,16 @@ const EMPTY_CASE = {
   features:[], specs:{...EMPTY_SPECS}, image:"", images:[], floorImages:[], youtube:"",
 };
 
+// ── 不動産（売土地）関連 ─────────────────────────────────────
+const PROP_STATUS_LIST=["新規","検討中","現地確認済","交渉中","買付提出","契約済","見送り"];
+const PROP_STATUS_COLOR={"新規":"#3a7abd","検討中":"#c9a96e","現地確認済":"#5a8a5a","交渉中":"#8a5aa0","買付提出":"#d07a3a","契約済":"#2e7d5b","見送り":"#999999"};
+const EMPTY_PROPERTY={
+  title:"", address:"", price:"", landAreaM2:"", landTsubo:"",
+  youto:"", kenpei:"", yoseki:"", road:"", genkyo:"", infra:"", station:"",
+  source:"", sourceUrl:"", status:"新規", memo:"", images:[],
+};
+const PREF_LIST=[["01","北海道"],["02","青森県"],["03","岩手県"],["04","宮城県"],["05","秋田県"],["06","山形県"],["07","福島県"],["08","茨城県"],["09","栃木県"],["10","群馬県"],["11","埼玉県"],["12","千葉県"],["13","東京都"],["14","神奈川県"],["15","新潟県"],["16","富山県"],["17","石川県"],["18","福井県"],["19","山梨県"],["20","長野県"],["21","岐阜県"],["22","静岡県"],["23","愛知県"],["24","三重県"],["25","滋賀県"],["26","京都府"],["27","大阪府"],["28","兵庫県"],["29","奈良県"],["30","和歌山県"],["31","鳥取県"],["32","島根県"],["33","岡山県"],["34","広島県"],["35","山口県"],["36","徳島県"],["37","香川県"],["38","愛媛県"],["39","高知県"],["40","福岡県"],["41","佐賀県"],["42","長崎県"],["43","熊本県"],["44","大分県"],["45","宮崎県"],["46","鹿児島県"],["47","沖縄県"]];
+
 function parseBudget(str) {
   if (!str) return [0,99999];
   const nums=(str.match(/[\d,]+/g)||[]).map(n=>parseInt(n.replace(/,/g,""),10));
@@ -117,6 +127,38 @@ async function sbUpsertPriceItem(url,key,item){
   }
 }
 async function sbDeletePriceItem(url,key,id){const r=await fetch(`${url}/rest/v1/price_items?id=eq.${id}`,{method:"DELETE",headers:sbHeaders(key,{"Prefer":"return=minimal"})});if(!r.ok)throw new Error("削除失敗");}
+
+// ── 仕様価格 DB関数 ───────────────────────────────────────────
+async function sbGetSpecPrices(url,key){const r=await fetch(`${url}/rest/v1/spec_prices?select=*&order=spec_field.asc,id.asc`,{headers:sbHeaders(key)});if(!r.ok)return[];try{return await r.json();}catch{return[];}}
+async function sbUpsertSpecPrice(url,key,item){const{id,...data}=item;if(id){const r=await fetch(`${url}/rest/v1/spec_prices?id=eq.${id}`,{method:"PATCH",headers:sbHeaders(key),body:JSON.stringify(data)});if(!r.ok)throw new Error("更新失敗");return(await r.json())[0];}else{const r=await fetch(`${url}/rest/v1/spec_prices`,{method:"POST",headers:sbHeaders(key),body:JSON.stringify(data)});if(!r.ok)throw new Error("追加失敗");return(await r.json())[0];}}
+async function sbDeleteSpecPrice(url,key,id){await fetch(`${url}/rest/v1/spec_prices?id=eq.${id}`,{method:"DELETE",headers:sbHeaders(key,{"Prefer":"return=minimal"})});}
+async function sbGetSubOptions(url,key){const r=await fetch(`${url}/rest/v1/spec_sub_options?select=*&order=spec_field.asc,sort_order.asc,id.asc`,{headers:sbHeaders(key)});if(!r.ok)return[];try{return await r.json();}catch{return[];}}
+async function sbUpsertSubOption(url,key,item){const{id,...data}=item;if(id){const r=await fetch(`${url}/rest/v1/spec_sub_options?id=eq.${id}`,{method:"PATCH",headers:sbHeaders(key),body:JSON.stringify(data)});if(!r.ok)throw new Error("更新失敗");return(await r.json())[0];}else{const r=await fetch(`${url}/rest/v1/spec_sub_options`,{method:"POST",headers:sbHeaders(key),body:JSON.stringify(data)});if(!r.ok)throw new Error("追加失敗");return(await r.json())[0];}}
+async function sbDeleteSubOption(url,key,id){await fetch(`${url}/rest/v1/spec_sub_options?id=eq.${id}`,{method:"DELETE",headers:sbHeaders(key,{"Prefer":"return=minimal"})});}
+
+// ── 売土地（不動産情報）DB関数 ────────────────────────────────
+async function sbGetProperties(url,key){const r=await fetch(`${url}/rest/v1/properties?select=*&order=id.desc`,{headers:sbHeaders(key)});if(!r.ok)throw new Error(`取得失敗: ${r.status}${r.status===404?" （propertiesテーブルが未作成の可能性があります）":""}`);return(await r.json()).map(r=>({...r.data,_sbId:r.id,_createdAt:r.created_at}));}
+async function sbInsertProperty(url,key,d){const{_sbId,_createdAt,...data}=d;const r=await fetch(`${url}/rest/v1/properties`,{method:"POST",headers:sbHeaders(key),body:JSON.stringify({data})});if(!r.ok)throw new Error(`追加失敗: ${r.status}`);const rows=await r.json();return{...rows[0].data,_sbId:rows[0].id,_createdAt:rows[0].created_at};}
+async function sbUpdateProperty(url,key,id,d){const{_sbId,_createdAt,...data}=d;const r=await fetch(`${url}/rest/v1/properties?id=eq.${id}`,{method:"PATCH",headers:sbHeaders(key),body:JSON.stringify({data})});if(!r.ok)throw new Error(`更新失敗: ${r.status}`);const rows=await r.json();return{...rows[0].data,_sbId:rows[0].id,_createdAt:rows[0].created_at};}
+async function sbDeleteProperty(url,key,id){const r=await fetch(`${url}/rest/v1/properties?id=eq.${id}`,{method:"DELETE",headers:sbHeaders(key,{"Prefer":"return=minimal"})});if(!r.ok)throw new Error(`削除失敗: ${r.status}`);}
+
+// ファイルをリサイズしてClaude API用のbase64画像コンテンツに変換
+async function fileToImageContent(file, maxSize=1200) {
+  return new Promise(resolve=>{
+    (async()=>{
+      try{
+        const bmp=await createImageBitmap(file);
+        const scale=Math.min(1,maxSize/Math.max(bmp.width,bmp.height));
+        const w=Math.round(bmp.width*scale),h=Math.round(bmp.height*scale);
+        const canvas=document.createElement('canvas');
+        canvas.width=w;canvas.height=h;
+        canvas.getContext('2d').drawImage(bmp,0,0,w,h);
+        const b64=canvas.toDataURL('image/jpeg',0.8).split(',')[1];
+        resolve({type:'image',source:{type:'base64',media_type:'image/jpeg',data:b64}});
+      }catch{resolve(null);}
+    })();
+  });
+}
 
 function HouseIllust({style}){
   const si=STYLES_DEF[style]||STYLES_DEF["ナチュラル"];
@@ -1796,6 +1838,517 @@ function PriceSection({priceItems, totalOverride, productName='', tsubo, buildin
   );
 }
 
+// ═══════════════════════════════════════════════════════════════
+// 売土地管理（不動産情報の収集・管理）
+// ═══════════════════════════════════════════════════════════════
+const PROP_SQL_SETUP=`create table properties (
+  id bigint generated always as identity primary key,
+  data jsonb not null,
+  created_at timestamptz default now()
+);
+alter table properties enable row level security;
+create policy "Allow all" on properties
+  for all using (true) with check (true);`;
+
+const PROP_AI_PROMPT=`このコンテンツは不動産（売土地・分譲地など）の物件情報です。以下のJSONオブジェクトのみを返してください（説明文・コードブロック記号なし）。
+{"title":"物件名・見出し","address":"所在地（都道府県から）","price":"販売価格を万円単位の数値のみで（例: 1580）","landAreaM2":"土地面積の㎡数値のみ","landTsubo":"土地面積の坪数値のみ","youto":"用途地域","kenpei":"建ぺい率の数値のみ(%)","yoseki":"容積率の数値のみ(%)","road":"接道状況（方位・幅員など）","genkyo":"現況（更地・古家あり・造成中など）","infra":"インフラ（上下水道・ガスなど）","station":"交通・最寄り駅とアクセス","source":"情報元（不動産会社名など）"}
+不明な項目は空文字""にしてください。複数区画がある場合は代表的な1区画分にしてください。`;
+
+function PropertyAdmin({config,onBack}){
+  const [items,setItems]=useState([]);
+  const [loading,setLoading]=useState(false);
+  const [loadErr,setLoadErr]=useState("");
+  const [form,setForm]=useState(null);
+  const [editingId,setEditingId]=useState(null);
+  const [saving,setSaving]=useState(false);
+  const [delConfirm,setDelConfirm]=useState(null);
+  const [fStatus,setFStatus]=useState("");
+  const [aiText,setAiText]=useState("");
+  const [aiBusy,setAiBusy]=useState(false);
+  const [imgUploading,setImgUploading]=useState(false);
+  const imgRef=useRef();
+  const aiImgRef=useRef();
+
+  const load=useCallback(async()=>{
+    if(!config)return;
+    setLoading(true);setLoadErr("");
+    try{setItems(await sbGetProperties(config.url,config.key));}
+    catch(e){setLoadErr(e.message);}
+    finally{setLoading(false);}
+  },[config]);
+  useEffect(()=>{load();},[load]);
+
+  function tsuboOf(p){const t=Number(p.landTsubo);if(t>0)return t;const m=Number(p.landAreaM2);return m>0?m*0.3025:0;}
+  function tsuboPrice(p){const t=tsuboOf(p),pr=Number(p.price);return t>0&&pr>0?pr/t:0;}
+  const fmtNum=(n,d=1)=>n>0?Number(n.toFixed(d)).toLocaleString():"−";
+
+  function applyExtracted(obj){
+    setForm(f=>{
+      const base={...(f||{...EMPTY_PROPERTY})};
+      Object.keys(EMPTY_PROPERTY).forEach(k=>{
+        if(k==="images"||k==="status")return;
+        const v=obj[k];
+        if(v!==undefined&&v!==null&&String(v).trim()!=="")base[k]=String(v);
+      });
+      if(base.landAreaM2&&!base.landTsubo)base.landTsubo=(Number(base.landAreaM2)*0.3025).toFixed(1);
+      if(base.landTsubo&&!base.landAreaM2)base.landAreaM2=(Number(base.landTsubo)/0.3025).toFixed(1);
+      return base;
+    });
+  }
+
+  async function runAI(contents){
+    setAiBusy(true);
+    try{
+      const res=await fetch('/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model:'claude-sonnet-4-20250514',max_tokens:1000,messages:[{role:'user',content:contents}]})});
+      if(!res.ok){const t=await res.text();throw new Error(`APIエラー(${res.status}): ${t.slice(0,200)}`);}
+      const data=await res.json();
+      if(data.error)throw new Error(data.error.message||JSON.stringify(data.error));
+      const text=data.content?.[0]?.text||'';
+      const m=text.match(/\{[\s\S]*\}/);
+      if(!m)throw new Error('解析結果を取得できませんでした');
+      applyExtracted(JSON.parse(m[0]));
+    }catch(e){alert('AI解析エラー: '+e.message);}
+    finally{setAiBusy(false);}
+  }
+  async function aiFromText(){
+    if(!aiText.trim()){alert('物件情報のテキストを貼り付けてください');return;}
+    await runAI([{type:'text',text:`${PROP_AI_PROMPT}\n\n--- 物件情報 ---\n${aiText.slice(0,8000)}`}]);
+  }
+  async function aiFromImage(e){
+    const file=e.target.files?.[0];if(!file)return;
+    const img=await fileToImageContent(file,1400);
+    if(aiImgRef.current)aiImgRef.current.value="";
+    if(!img){alert('画像の読み込みに失敗しました');return;}
+    await runAI([img,{type:'text',text:PROP_AI_PROMPT}]);
+  }
+  async function handleImgUpload(e){
+    const file=e.target.files?.[0];if(!file)return;
+    setImgUploading(true);
+    try{const u=await sbUploadImage(config.url,config.key,file);setForm(f=>({...f,images:[...(f.images||[]),u]}));}
+    catch(err){alert(err.message);}
+    finally{setImgUploading(false);if(imgRef.current)imgRef.current.value="";}
+  }
+  async function handleSave(){
+    if(!form.address&&!form.title){alert('物件名か所在地を入力してください');return;}
+    setSaving(true);
+    try{
+      if(editingId){const saved=await sbUpdateProperty(config.url,config.key,editingId,form);setItems(p=>p.map(x=>x._sbId===editingId?saved:x));}
+      else{const saved=await sbInsertProperty(config.url,config.key,form);setItems(p=>[saved,...p]);}
+      setForm(null);setEditingId(null);setAiText("");
+    }catch(e){alert('保存失敗: '+e.message);}
+    finally{setSaving(false);}
+  }
+  async function quickStatus(p,status){
+    try{const saved=await sbUpdateProperty(config.url,config.key,p._sbId,{...p,status});setItems(prev=>prev.map(x=>x._sbId===p._sbId?saved:x));}
+    catch(e){alert('更新失敗: '+e.message);}
+  }
+  async function handleDelete(id){
+    try{await sbDeleteProperty(config.url,config.key,id);setItems(p=>p.filter(x=>x._sbId!==id));setDelConfirm(null);}
+    catch(e){alert(e.message);}
+  }
+
+  const shown=fStatus?items.filter(p=>(p.status||"新規")===fStatus):items;
+  const statusCounts={};items.forEach(p=>{const s=p.status||"新規";statusCounts[s]=(statusCounts[s]||0)+1;});
+  const btnS={padding:"8px 16px",border:"none",borderRadius:7,fontSize:13,cursor:"pointer",fontWeight:700};
+
+  // ── 編集フォーム ──
+  if(form){
+    return(
+      <div style={{maxWidth:900,margin:"0 auto",padding:"28px"}}>
+        <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:20}}>
+          <h2 style={{margin:0,fontSize:20}}>{editingId?"物件情報を編集":"物件情報を登録"}</h2>
+          <button onClick={()=>{setForm(null);setEditingId(null);}} style={{...btnS,background:"white",border:"1px solid #d4cfc5",color:"#5a4a3a"}}>← 一覧へ戻る</button>
+        </div>
+
+        <div style={{background:"#eef4fb",border:"1px solid #c5d8ee",borderRadius:10,padding:"16px 20px",marginBottom:18}}>
+          <div style={{fontSize:13,fontWeight:700,color:"#1e3a5f",marginBottom:8}}>🤖 AI読み取り登録（ポータルサイトの物件ページ文面やマイソク画像から自動入力）</div>
+          <textarea value={aiText} onChange={e=>setAiText(e.target.value)} placeholder="SUUMO等の物件ページの文章をコピーしてここに貼り付け（所在地・価格・面積などを自動で読み取ります）" rows={4} style={{...inp,fontSize:12,resize:"vertical",marginBottom:8}}/>
+          <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
+            <button onClick={aiFromText} disabled={aiBusy} style={{...btnS,background:aiBusy?"#a8b8c8":"#1e3a5f",color:"white"}}>{aiBusy?"⏳ 解析中...":"📝 テキストから読み取り"}</button>
+            <button onClick={()=>aiImgRef.current?.click()} disabled={aiBusy} style={{...btnS,background:aiBusy?"#a8b8c8":"#3a5a8a",color:"white"}}>🖼 マイソク・チラシ画像から読み取り</button>
+            <input ref={aiImgRef} type="file" accept="image/*" onChange={aiFromImage} style={{display:"none"}}/>
+          </div>
+          <div style={{fontSize:11,color:"#5c6b7a",marginTop:8}}>※ポータルサイトの自動巡回（スクレイピング）は各サイトの規約で禁止されているため、ページを開いてコピー＆貼り付けする方式です。</div>
+        </div>
+
+        <Sec title="基本情報">
+          <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(200px,1fr))",gap:12}}>
+            <div style={{gridColumn:"1/-1"}}><Lbl>物件名・見出し</Lbl><input value={form.title} onChange={e=>setForm(f=>({...f,title:e.target.value}))} style={inp} placeholder="例: ○○町 売土地 60坪"/></div>
+            <div style={{gridColumn:"1/-1"}}><Lbl>所在地</Lbl><input value={form.address} onChange={e=>setForm(f=>({...f,address:e.target.value}))} style={inp} placeholder="例: ○○県○○市○○町1-2-3"/></div>
+            <div><Lbl>価格（万円）</Lbl><input type="number" value={form.price} onChange={e=>setForm(f=>({...f,price:e.target.value}))} style={inp} placeholder="1580"/></div>
+            <div><Lbl>土地面積（㎡）</Lbl><input type="number" value={form.landAreaM2} onChange={e=>{const v=e.target.value;setForm(f=>({...f,landAreaM2:v,landTsubo:v?(Number(v)*0.3025).toFixed(1):f.landTsubo}));}} style={inp} placeholder="198.3"/></div>
+            <div><Lbl>土地面積（坪）</Lbl><input type="number" value={form.landTsubo} onChange={e=>setForm(f=>({...f,landTsubo:e.target.value}))} style={inp} placeholder="60.0"/></div>
+            <div><Lbl>坪単価（自動計算）</Lbl><div style={{...inp,background:"#f5f2ee",color:"#3a3028",fontWeight:700}}>{tsuboPrice(form)>0?`${fmtNum(tsuboPrice(form))} 万円/坪`:"−"}</div></div>
+            <div><Lbl>ステータス</Lbl><select value={form.status} onChange={e=>setForm(f=>({...f,status:e.target.value}))} style={inp}>{PROP_STATUS_LIST.map(s=><option key={s} value={s}>{s}</option>)}</select></div>
+          </div>
+        </Sec>
+        <div style={{height:14}}/>
+        <Sec title="法規制・現況">
+          <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(200px,1fr))",gap:12}}>
+            <div><Lbl>用途地域</Lbl><input value={form.youto} onChange={e=>setForm(f=>({...f,youto:e.target.value}))} style={inp} placeholder="第一種低層住居専用地域"/></div>
+            <div><Lbl>建ぺい率（%）</Lbl><input value={form.kenpei} onChange={e=>setForm(f=>({...f,kenpei:e.target.value}))} style={inp} placeholder="60"/></div>
+            <div><Lbl>容積率（%）</Lbl><input value={form.yoseki} onChange={e=>setForm(f=>({...f,yoseki:e.target.value}))} style={inp} placeholder="200"/></div>
+            <div><Lbl>接道状況</Lbl><input value={form.road} onChange={e=>setForm(f=>({...f,road:e.target.value}))} style={inp} placeholder="南側 公道 幅員6m"/></div>
+            <div><Lbl>現況</Lbl><input value={form.genkyo} onChange={e=>setForm(f=>({...f,genkyo:e.target.value}))} style={inp} placeholder="更地 / 古家あり"/></div>
+            <div><Lbl>インフラ</Lbl><input value={form.infra} onChange={e=>setForm(f=>({...f,infra:e.target.value}))} style={inp} placeholder="公営水道・本下水・都市ガス"/></div>
+            <div style={{gridColumn:"1/-1"}}><Lbl>交通・最寄り駅</Lbl><input value={form.station} onChange={e=>setForm(f=>({...f,station:e.target.value}))} style={inp} placeholder="○○線「○○」駅 徒歩12分"/></div>
+          </div>
+        </Sec>
+        <div style={{height:14}}/>
+        <Sec title="情報元・メモ">
+          <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(240px,1fr))",gap:12}}>
+            <div><Lbl>情報元（不動産会社名など）</Lbl><input value={form.source} onChange={e=>setForm(f=>({...f,source:e.target.value}))} style={inp} placeholder="○○不動産"/></div>
+            <div><Lbl>情報元URL</Lbl><input value={form.sourceUrl} onChange={e=>setForm(f=>({...f,sourceUrl:e.target.value}))} style={inp} placeholder="https://suumo.jp/..."/></div>
+            <div style={{gridColumn:"1/-1"}}><Lbl>メモ（現地確認の所感・交渉状況など）</Lbl><textarea value={form.memo} onChange={e=>setForm(f=>({...f,memo:e.target.value}))} rows={3} style={{...inp,resize:"vertical"}}/></div>
+          </div>
+        </Sec>
+        <div style={{height:14}}/>
+        <Sec title="写真・資料画像">
+          <div style={{display:"flex",gap:10,flexWrap:"wrap",marginBottom:10}}>
+            {(form.images||[]).map((u,i)=>(
+              <div key={i} style={{position:"relative"}}>
+                <img src={u} alt="" style={{width:120,height:90,objectFit:"cover",borderRadius:8,border:"1px solid #e8e2d8"}}/>
+                <button onClick={()=>setForm(f=>({...f,images:f.images.filter((_,j)=>j!==i)}))} style={{position:"absolute",top:-6,right:-6,width:22,height:22,borderRadius:"50%",border:"none",background:"#c0392b",color:"white",cursor:"pointer",fontSize:11,lineHeight:"22px",padding:0}}>×</button>
+              </div>
+            ))}
+          </div>
+          <button onClick={()=>imgRef.current?.click()} disabled={imgUploading} style={{...btnS,background:"white",border:"1px dashed #c9b89a",color:"#8a7a6a"}}>{imgUploading?"アップロード中...":"＋ 画像を追加"}</button>
+          <input ref={imgRef} type="file" accept="image/*" onChange={handleImgUpload} style={{display:"none"}}/>
+        </Sec>
+        <div style={{display:"flex",gap:10,marginTop:22,justifyContent:"flex-end"}}>
+          <button onClick={()=>{setForm(null);setEditingId(null);}} style={{...btnS,background:"white",border:"1px solid #d4cfc5",color:"#5a4a3a"}}>キャンセル</button>
+          <button onClick={handleSave} disabled={saving} style={{...btnS,background:saving?"#a89a8a":"#c9a96e",color:"white",padding:"8px 32px"}}>{saving?"保存中...":"💾 保存する"}</button>
+        </div>
+      </div>
+    );
+  }
+
+  // ── 一覧 ──
+  return(
+    <div style={{maxWidth:1100,margin:"0 auto",padding:"28px"}}>
+      <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:18,flexWrap:"wrap",gap:10}}>
+        <div style={{display:"flex",alignItems:"center",gap:12}}>
+          <button onClick={onBack} style={{...btnS,background:"white",border:"1px solid #d4cfc5",color:"#5a4a3a",padding:"6px 12px"}}>←</button>
+          <h2 style={{margin:0,fontSize:20}}>🏞 売土地管理（仕入れ情報）</h2>
+        </div>
+        <div style={{display:"flex",gap:8}}>
+          <button onClick={load} style={{...btnS,background:"white",border:"1px solid #c9b89a",color:"#5a4a3a",padding:"7px 14px"}}>↺</button>
+          <button onClick={()=>{setForm({...EMPTY_PROPERTY});setEditingId(null);}} style={{...btnS,background:"#c9a96e",color:"white"}}>＋ 物件を登録</button>
+        </div>
+      </div>
+
+      {loadErr&&(
+        <div style={{margin:"0 0 16px",padding:"14px 18px",background:"#fce4e4",borderRadius:8,color:"#c0392b",fontSize:13}}>
+          <div style={{marginBottom:8}}>⚠ {loadErr}</div>
+          {/(404|400)/.test(loadErr)&&(
+            <div>
+              <div style={{color:"#3a3028",marginBottom:6}}>初回はSupabaseの SQL Editor で以下を実行して properties テーブルを作成してください：</div>
+              <textarea readOnly value={PROP_SQL_SETUP} rows={8} style={{...inp,fontFamily:"monospace",fontSize:11,background:"#faf8f5"}} onFocus={e=>e.target.select()}/>
+            </div>
+          )}
+        </div>
+      )}
+      {loading&&<div style={{textAlign:"center",padding:40,color:"#8a7a6a"}}>読み込み中...</div>}
+
+      <div style={{display:"flex",gap:6,flexWrap:"wrap",marginBottom:16}}>
+        <button onClick={()=>setFStatus("")} style={{padding:"5px 14px",borderRadius:20,border:`1px solid ${!fStatus?"#c9a96e":"#e0d8cc"}`,background:!fStatus?"#fff8ee":"white",cursor:"pointer",fontSize:12,fontWeight:!fStatus?700:400}}>すべて {items.length}</button>
+        {PROP_STATUS_LIST.map(s=>(
+          <button key={s} onClick={()=>setFStatus(fStatus===s?"":s)} style={{padding:"5px 14px",borderRadius:20,border:`1px solid ${fStatus===s?PROP_STATUS_COLOR[s]:"#e0d8cc"}`,background:fStatus===s?"#fff8ee":"white",cursor:"pointer",fontSize:12,color:PROP_STATUS_COLOR[s],fontWeight:fStatus===s?700:400}}>{s} {statusCounts[s]||0}</button>
+        ))}
+      </div>
+
+      {!loading&&shown.length===0&&!loadErr&&(
+        <div style={{textAlign:"center",padding:"60px",color:"#8a7a6a",background:"white",borderRadius:10,border:"1px solid #e8e2d8"}}>
+          <div style={{fontSize:40,opacity:.3,marginBottom:10}}>🏞</div>
+          <div>物件情報がまだありません。「＋ 物件を登録」から追加してください。</div>
+        </div>
+      )}
+
+      {shown.length>0&&(
+        <div style={{background:"white",borderRadius:10,border:"1px solid #e8e2d8",overflowX:"auto"}}>
+          <table style={{width:"100%",borderCollapse:"collapse",fontSize:12,minWidth:820}}>
+            <thead>
+              <tr style={{background:"#f5f2ee",color:"#6a5a4a"}}>
+                {["物件名 / 所在地","価格","面積","坪単価","用途地域","建ぺい/容積","ステータス","登録日",""].map((h,i)=><th key={i} style={{padding:"10px 12px",textAlign:"left",fontWeight:700,whiteSpace:"nowrap",borderBottom:"1px solid #e8e2d8"}}>{h}</th>)}
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map(p=>(
+                <tr key={p._sbId} style={{borderBottom:"1px solid #f0ece5"}}>
+                  <td style={{padding:"10px 12px",maxWidth:260}}>
+                    <div style={{fontWeight:700,color:"#3a3028"}}>{p.title||"（無題）"}</div>
+                    <div style={{color:"#8a7a6a",fontSize:11}}>{p.address}</div>
+                    {p.sourceUrl&&<a href={p.sourceUrl} target="_blank" rel="noreferrer" style={{fontSize:11,color:"#3a7abd"}}>情報元ページ ↗</a>}
+                  </td>
+                  <td style={{padding:"10px 12px",fontWeight:700,whiteSpace:"nowrap"}}>{Number(p.price)>0?`${Number(p.price).toLocaleString()}万円`:"−"}</td>
+                  <td style={{padding:"10px 12px",whiteSpace:"nowrap"}}>{tsuboOf(p)>0?`${fmtNum(tsuboOf(p))}坪`:"−"}</td>
+                  <td style={{padding:"10px 12px",whiteSpace:"nowrap"}}>{tsuboPrice(p)>0?`${fmtNum(tsuboPrice(p))}万円`:"−"}</td>
+                  <td style={{padding:"10px 12px"}}>{p.youto||"−"}</td>
+                  <td style={{padding:"10px 12px",whiteSpace:"nowrap"}}>{p.kenpei||"−"}% / {p.yoseki||"−"}%</td>
+                  <td style={{padding:"10px 12px"}}>
+                    <select value={p.status||"新規"} onChange={e=>quickStatus(p,e.target.value)} style={{padding:"4px 6px",border:`1px solid ${PROP_STATUS_COLOR[p.status||"新規"]}`,borderRadius:6,fontSize:11,color:PROP_STATUS_COLOR[p.status||"新規"],fontWeight:700,background:"white",cursor:"pointer"}}>
+                      {PROP_STATUS_LIST.map(s=><option key={s} value={s}>{s}</option>)}
+                    </select>
+                  </td>
+                  <td style={{padding:"10px 12px",whiteSpace:"nowrap",color:"#8a7a6a"}}>{p._createdAt?String(p._createdAt).slice(0,10):"−"}</td>
+                  <td style={{padding:"10px 12px",whiteSpace:"nowrap"}}>
+                    <button onClick={()=>{setForm({...EMPTY_PROPERTY,...p});setEditingId(p._sbId);}} style={{padding:"5px 10px",border:"1px solid #c9b89a",borderRadius:6,background:"white",cursor:"pointer",fontSize:11,marginRight:6}}>✏ 編集</button>
+                    <button onClick={()=>setDelConfirm(p._sbId)} style={{padding:"5px 10px",border:"1px solid #f5c6cb",borderRadius:6,background:"#fff5f5",color:"#c0392b",cursor:"pointer",fontSize:11}}>削除</button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {delConfirm&&(
+        <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,.55)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:200}}>
+          <div style={{background:"white",borderRadius:12,padding:"32px 36px",textAlign:"center",maxWidth:320,width:"90%"}}>
+            <div style={{fontSize:36,marginBottom:12}}>🗑️</div>
+            <h3 style={{margin:"0 0 6px"}}>削除しますか？</h3>
+            <p style={{color:"#6a5a4a",fontSize:13,margin:"0 0 20px"}}>この物件情報は完全に削除されます。</p>
+            <div style={{display:"flex",gap:10,justifyContent:"center"}}>
+              <button onClick={()=>setDelConfirm(null)} style={{padding:"9px 20px",border:"1px solid #d4cfc5",borderRadius:7,background:"white",cursor:"pointer"}}>キャンセル</button>
+              <button onClick={()=>handleDelete(delConfirm)} style={{padding:"9px 20px",background:"#c0392b",color:"white",border:"none",borderRadius:7,cursor:"pointer",fontWeight:700}}>削除する</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════
+// 相場・地価（国土交通省 不動産情報ライブラリAPI）
+// ═══════════════════════════════════════════════════════════════
+function MarketView({onBack}){
+  const nowYear=new Date().getFullYear();
+  const TRADE_YEARS=Array.from({length:nowYear-2004},(_,i)=>String(nowYear-i));
+  const [tab,setTab]=useState("trade");
+  // 取引価格
+  const [pref,setPref]=useState("");
+  const [cities,setCities]=useState([]);
+  const [city,setCity]=useState("");
+  const [year,setYear]=useState(String(nowYear-1));
+  const [quarter,setQuarter]=useState("all");
+  const [typeFilter,setTypeFilter]=useState("宅地(土地)");
+  const [rows,setRows]=useState(null);
+  const [busy,setBusy]=useState(false);
+  const [err,setErr]=useState("");
+  // 地価公示・地価調査
+  const [addr,setAddr]=useState("");
+  const [chikaYear,setChikaYear]=useState(String(nowYear-1));
+  const [chikaBusy,setChikaBusy]=useState(false);
+  const [chikaErr,setChikaErr]=useState("");
+  const [chikaPoints,setChikaPoints]=useState(null);
+  const [chikaPlace,setChikaPlace]=useState("");
+
+  useEffect(()=>{
+    setCities([]);setCity("");
+    if(!pref)return;
+    (async()=>{
+      try{
+        const r=await fetch(`/api/reinfolib?endpoint=XIT002&area=${pref}`);
+        const d=await r.json();
+        if(!r.ok)throw new Error(d.error||`エラー ${r.status}`);
+        setCities(d.data||[]);
+      }catch(e){setErr(String(e.message||e));}
+    })();
+  },[pref]);
+
+  async function searchTrade(){
+    if(!pref){alert('都道府県を選択してください');return;}
+    setBusy(true);setErr("");setRows(null);
+    try{
+      const quarters=quarter==="all"?[1,2,3,4]:[Number(quarter)];
+      const results=await Promise.all(quarters.map(async q=>{
+        const p=new URLSearchParams({endpoint:'XIT001',year,quarter:String(q)});
+        if(city)p.set('city',city);else p.set('area',pref);
+        const r=await fetch(`/api/reinfolib?${p}`);
+        const d=await r.json().catch(()=>({}));
+        if(!r.ok)throw new Error(d.error||`エラー ${r.status}`);
+        return d.data||[];
+      }));
+      setRows(results.flat());
+    }catch(e){setErr(String(e.message||e));}
+    finally{setBusy(false);}
+  }
+
+  const types=rows?[...new Set(rows.map(r=>r.Type).filter(Boolean))]:[];
+  const effType=types.includes(typeFilter)?typeFilter:"";
+  const filtered=(rows||[]).filter(r=>!effType||r.Type===effType);
+  const tsuboPrices=filtered.map(r=>Number(r.PricePerUnit)).filter(n=>n>0).sort((a,b)=>a-b);
+  const manTsubo=n=>`${(n/10000).toFixed(1)}万円/坪`;
+  const stats=tsuboPrices.length>0?{
+    count:filtered.length,
+    avg:tsuboPrices.reduce((s,n)=>s+n,0)/tsuboPrices.length,
+    med:tsuboPrices[Math.floor(tsuboPrices.length/2)],
+    avgArea:(()=>{const a=filtered.map(r=>Number(r.Area)).filter(n=>n>0);return a.length?a.reduce((s,n)=>s+n,0)/a.length:0;})(),
+  }:null;
+
+  async function searchChika(){
+    if(!addr.trim()){alert('住所を入力してください');return;}
+    setChikaBusy(true);setChikaErr("");setChikaPoints(null);
+    try{
+      const gr=await fetch(`https://msearch.gsi.go.jp/address-search/AddressSearch?q=${encodeURIComponent(addr)}`);
+      const list=await gr.json();
+      if(!Array.isArray(list)||list.length===0)throw new Error('住所が見つかりませんでした。市区町村名から入力してください。');
+      const [lon,lat]=list[0].geometry.coordinates;
+      setChikaPlace(list[0].properties?.title||addr);
+      const z=13,n=2**z,latR=lat*Math.PI/180;
+      const cx=Math.floor((lon+180)/360*n);
+      const cy=Math.floor((1-Math.log(Math.tan(latR)+1/Math.cos(latR))/Math.PI)/2*n);
+      const fetchTile=async(x,y)=>{
+        const r=await fetch(`/api/reinfolib?endpoint=XPT002&response_format=geojson&z=${z}&x=${x}&y=${y}&year=${chikaYear}`);
+        if(!r.ok){const d=await r.json().catch(()=>({}));throw new Error(d.error||`エラー ${r.status}`);}
+        const d=await r.json();
+        return d.features||[];
+      };
+      let feats=await fetchTile(cx,cy);
+      if(feats.length===0){
+        const neighbors=[[cx-1,cy],[cx+1,cy],[cx,cy-1],[cx,cy+1],[cx-1,cy-1],[cx+1,cy-1],[cx-1,cy+1],[cx+1,cy+1]];
+        feats=(await Promise.all(neighbors.map(([x,y])=>fetchTile(x,y)))).flat();
+      }
+      if(feats.length===0)throw new Error('周辺に地価公示・地価調査の地点が見つかりませんでした（年を変えて試してください）');
+      const withDist=feats.map(f=>{
+        const c=f.geometry?.coordinates||[0,0];
+        const dLat=(c[1]-lat)*111320;
+        const dLon=(c[0]-lon)*111320*Math.cos(latR);
+        return{...f,_dist:Math.sqrt(dLat*dLat+dLon*dLon)};
+      }).sort((a,b)=>a._dist-b._dist);
+      setChikaPoints(withDist.slice(0,30));
+    }catch(e){setChikaErr(String(e.message||e));}
+    finally{setChikaBusy(false);}
+  }
+
+  const chikaPriceMan=props=>{
+    const raw=props?.u_current_years_price_ja??props?.current_years_price??"";
+    const yen=Number(String(raw).replace(/[^\d]/g,""));
+    return yen>0?yen*3.30578/10000:0; // 円/㎡ → 万円/坪
+  };
+  const th={padding:"9px 10px",textAlign:"left",fontWeight:700,whiteSpace:"nowrap",borderBottom:"1px solid #e8e2d8",background:"#f5f2ee",color:"#6a5a4a"};
+  const td={padding:"8px 10px",borderBottom:"1px solid #f0ece5"};
+  const btnS={padding:"8px 16px",border:"none",borderRadius:7,fontSize:13,cursor:"pointer",fontWeight:700};
+  const statCard=(label,value)=>(
+    <div style={{background:"white",border:"1px solid #e8e2d8",borderRadius:10,padding:"14px 20px",minWidth:140}}>
+      <div style={{fontSize:11,color:"#8a7a6a",marginBottom:4}}>{label}</div>
+      <div style={{fontSize:18,fontWeight:700,color:"#1e3a5f"}}>{value}</div>
+    </div>
+  );
+
+  return(
+    <div style={{maxWidth:1100,margin:"0 auto",padding:"28px"}}>
+      <div style={{display:"flex",alignItems:"center",gap:12,marginBottom:6}}>
+        <button onClick={onBack} style={{...btnS,background:"white",border:"1px solid #d4cfc5",color:"#5a4a3a",padding:"6px 12px"}}>←</button>
+        <h2 style={{margin:0,fontSize:20}}>📈 相場・地価情報</h2>
+      </div>
+      <div style={{fontSize:11,color:"#8a7a6a",marginBottom:16}}>出典: 国土交通省「不動産情報ライブラリ」（不動産取引価格情報・地価公示・都道府県地価調査）</div>
+
+      <div style={{display:"flex",gap:8,marginBottom:18}}>
+        <button onClick={()=>setTab("trade")} style={{...btnS,background:tab==="trade"?"#1e3a5f":"white",color:tab==="trade"?"white":"#5a4a3a",border:tab==="trade"?"none":"1px solid #d4cfc5"}}>取引価格（実際の売買事例）</button>
+        <button onClick={()=>setTab("chika")} style={{...btnS,background:tab==="chika"?"#1e3a5f":"white",color:tab==="chika"?"white":"#5a4a3a",border:tab==="chika"?"none":"1px solid #d4cfc5"}}>地価公示・地価調査</button>
+      </div>
+
+      {tab==="trade"&&(
+        <div>
+          <div style={{background:"white",border:"1px solid #e8e2d8",borderRadius:10,padding:"16px 20px",marginBottom:16,display:"flex",gap:12,flexWrap:"wrap",alignItems:"flex-end"}}>
+            <div><Lbl>都道府県</Lbl><select value={pref} onChange={e=>setPref(e.target.value)} style={{...inp,width:150}}><option value="">選択</option>{PREF_LIST.map(([c,n])=><option key={c} value={c}>{n}</option>)}</select></div>
+            <div><Lbl>市区町村</Lbl><select value={city} onChange={e=>setCity(e.target.value)} style={{...inp,width:180}} disabled={!cities.length}><option value="">全域</option>{cities.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
+            <div><Lbl>年</Lbl><select value={year} onChange={e=>setYear(e.target.value)} style={{...inp,width:100}}>{TRADE_YEARS.map(y=><option key={y} value={y}>{y}年</option>)}</select></div>
+            <div><Lbl>四半期</Lbl><select value={quarter} onChange={e=>setQuarter(e.target.value)} style={{...inp,width:130}}><option value="all">通年（1〜4Q）</option>{[1,2,3,4].map(q=><option key={q} value={q}>第{q}四半期</option>)}</select></div>
+            <button onClick={searchTrade} disabled={busy} style={{...btnS,background:busy?"#a8b8c8":"#1e3a5f",color:"white",padding:"9px 28px"}}>{busy?"⏳ 取得中...":"🔍 検索"}</button>
+          </div>
+          {err&&<div style={{padding:"12px 16px",background:"#fce4e4",borderRadius:8,color:"#c0392b",fontSize:13,marginBottom:16}}>⚠ {err}</div>}
+
+          {rows&&(
+            <div>
+              {types.length>0&&(
+                <div style={{display:"flex",gap:6,flexWrap:"wrap",marginBottom:14}}>
+                  <button onClick={()=>setTypeFilter("")} style={{padding:"5px 14px",borderRadius:20,border:`1px solid ${!effType?"#1e3a5f":"#e0d8cc"}`,background:!effType?"#eef4fb":"white",cursor:"pointer",fontSize:12}}>すべて {rows.length}</button>
+                  {types.map(t=><button key={t} onClick={()=>setTypeFilter(t)} style={{padding:"5px 14px",borderRadius:20,border:`1px solid ${effType===t?"#1e3a5f":"#e0d8cc"}`,background:effType===t?"#eef4fb":"white",cursor:"pointer",fontSize:12,fontWeight:effType===t?700:400}}>{t} {rows.filter(r=>r.Type===t).length}</button>)}
+                </div>
+              )}
+              {stats?(
+                <div style={{display:"flex",gap:12,flexWrap:"wrap",marginBottom:16}}>
+                  {statCard("取引件数",`${stats.count}件`)}
+                  {statCard("平均坪単価",manTsubo(stats.avg))}
+                  {statCard("中央値坪単価",manTsubo(stats.med))}
+                  {statCard("平均面積",stats.avgArea>0?`${Math.round(stats.avgArea)}㎡（${(stats.avgArea*0.3025).toFixed(1)}坪）`:"−")}
+                </div>
+              ):(
+                <div style={{padding:"14px",color:"#8a7a6a",fontSize:13,marginBottom:12}}>該当する取引データがありません。条件を変えて検索してください。</div>
+              )}
+              {filtered.length>0&&(
+                <div style={{background:"white",borderRadius:10,border:"1px solid #e8e2d8",overflowX:"auto",maxHeight:520,overflowY:"auto"}}>
+                  <table style={{width:"100%",borderCollapse:"collapse",fontSize:12,minWidth:900}}>
+                    <thead><tr>{["取引時点","種類","地区","取引価格","面積","坪単価","㎡単価","都市計画","建ぺい/容積","前面道路"].map((h,i)=><th key={i} style={th}>{h}</th>)}</tr></thead>
+                    <tbody>
+                      {filtered.slice(0,500).map((r,i)=>(
+                        <tr key={i}>
+                          <td style={{...td,whiteSpace:"nowrap"}}>{r.Period||"−"}</td>
+                          <td style={td}>{r.Type||"−"}</td>
+                          <td style={td}>{r.Municipality||""}{r.DistrictName||""}</td>
+                          <td style={{...td,fontWeight:700,whiteSpace:"nowrap"}}>{Number(r.TradePrice)>0?`${(Number(r.TradePrice)/10000).toLocaleString()}万円`:"−"}</td>
+                          <td style={{...td,whiteSpace:"nowrap"}}>{Number(r.Area)>0?`${Number(r.Area).toLocaleString()}㎡`:"−"}</td>
+                          <td style={{...td,whiteSpace:"nowrap"}}>{Number(r.PricePerUnit)>0?manTsubo(Number(r.PricePerUnit)):"−"}</td>
+                          <td style={{...td,whiteSpace:"nowrap"}}>{Number(r.UnitPrice)>0?`${(Number(r.UnitPrice)/10000).toFixed(1)}万円`:"−"}</td>
+                          <td style={td}>{r.CityPlanning||"−"}</td>
+                          <td style={{...td,whiteSpace:"nowrap"}}>{r.CoverageRatio||"−"}% / {r.FloorAreaRatio||"−"}%</td>
+                          <td style={{...td,whiteSpace:"nowrap"}}>{[r.Direction,r.Classification,r.Breadth?`${r.Breadth}m`:""].filter(Boolean).join(" ")||"−"}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  {filtered.length>500&&<div style={{padding:10,fontSize:11,color:"#8a7a6a",textAlign:"center"}}>※表示は500件まで（全{filtered.length}件）。市区町村や四半期で絞り込んでください。</div>}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {tab==="chika"&&(
+        <div>
+          <div style={{background:"white",border:"1px solid #e8e2d8",borderRadius:10,padding:"16px 20px",marginBottom:16,display:"flex",gap:12,flexWrap:"wrap",alignItems:"flex-end"}}>
+            <div style={{flex:"1 1 280px"}}><Lbl>住所（市区町村・町名まででOK）</Lbl><input value={addr} onChange={e=>setAddr(e.target.value)} onKeyDown={e=>{if(e.key==="Enter")searchChika();}} style={inp} placeholder="例: ○○県○○市○○町"/></div>
+            <div><Lbl>年</Lbl><select value={chikaYear} onChange={e=>setChikaYear(e.target.value)} style={{...inp,width:100}}>{Array.from({length:15},(_,i)=>String(nowYear-i)).map(y=><option key={y} value={y}>{y}年</option>)}</select></div>
+            <button onClick={searchChika} disabled={chikaBusy} style={{...btnS,background:chikaBusy?"#a8b8c8":"#1e3a5f",color:"white",padding:"9px 28px"}}>{chikaBusy?"⏳ 取得中...":"🔍 周辺の地価を検索"}</button>
+          </div>
+          {chikaErr&&<div style={{padding:"12px 16px",background:"#fce4e4",borderRadius:8,color:"#c0392b",fontSize:13,marginBottom:16}}>⚠ {chikaErr}</div>}
+          {chikaPoints&&(
+            <div>
+              <div style={{fontSize:13,color:"#3a3028",marginBottom:12}}>「<b>{chikaPlace}</b>」周辺の地価地点（近い順・最大30件）</div>
+              <div style={{background:"white",borderRadius:10,border:"1px solid #e8e2d8",overflowX:"auto"}}>
+                <table style={{width:"100%",borderCollapse:"collapse",fontSize:12,minWidth:800}}>
+                  <thead><tr>{["距離","所在地","用途","価格（円/㎡）","坪単価換算","前年比","最寄り駅"].map((h,i)=><th key={i} style={th}>{h}</th>)}</tr></thead>
+                  <tbody>
+                    {chikaPoints.map((f,i)=>{
+                      const p=f.properties||{};
+                      const man=chikaPriceMan(p);
+                      return(
+                        <tr key={i}>
+                          <td style={{...td,whiteSpace:"nowrap"}}>{f._dist>=1000?`${(f._dist/1000).toFixed(1)}km`:`${Math.round(f._dist)}m`}</td>
+                          <td style={td}>{p.standard_lot_number_ja||p.location||"−"}</td>
+                          <td style={{...td,whiteSpace:"nowrap"}}>{p.use_category_name_ja||"−"}</td>
+                          <td style={{...td,fontWeight:700,whiteSpace:"nowrap"}}>{p.u_current_years_price_ja||p.current_years_price||"−"}</td>
+                          <td style={{...td,whiteSpace:"nowrap"}}>{man>0?`${man.toFixed(1)}万円/坪`:"−"}</td>
+                          <td style={{...td,whiteSpace:"nowrap"}}>{p.year_on_year_change_rate!=null&&p.year_on_year_change_rate!==""?`${p.year_on_year_change_rate}%`:"−"}</td>
+                          <td style={{...td,whiteSpace:"nowrap"}}>{[p.nearest_station_name_ja,p.u_road_distance_to_nearest_station_name_ja].filter(Boolean).join(" ")||"−"}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function App(){
   const envConfig=SUPABASE_URL&&SUPABASE_KEY?{url:SUPABASE_URL,key:SUPABASE_KEY}:null;
   const [config,setConfig]=useState(envConfig);
@@ -1808,6 +2361,30 @@ export default function App(){
   const [loanRate,setLoanRate]=useState(1.5);
   const [loanYears,setLoanYears]=useState(35);
   const [favorites,setFavorites]=useState(new Set());
+  const [specPrices,setSpecPrices]=useState([]);
+  const [customerSpecs,setCustomerSpecs]=useState(null);
+  const [specPriceAdminOpen,setSpecPriceAdminOpen]=useState(false);
+  const [specPriceSaving,setSpecPriceSaving]=useState({});
+  const [localPrices,setLocalPrices]=useState({});
+  const [specSelectTab,setSpecSelectTab]=useState(0);
+  const [wizardLevel,setWizardLevel]=useState(0);
+  const [newOptField,setNewOptField]=useState("");
+  const [newOptValue,setNewOptValue]=useState("");
+  const [newOptAdding,setNewOptAdding]=useState(false);
+  const [subOptions,setSubOptions]=useState([]);
+  const [subOptAdminField,setSubOptAdminField]=useState("");
+  const [subOptForm,setSubOptForm]=useState({spec_field:"",parent_value:"",value:"",label:"",price_delta:"0",sort_order:"0"});
+  const [subOptSaving,setSubOptSaving]=useState(false);
+  const [subOptImgUploading,setSubOptImgUploading]=useState(null);
+  useEffect(()=>{
+    if(specPriceAdminOpen){
+      const map={};
+      specPrices.forEach(p=>{map[`${p.spec_field}__${p.spec_value}`]={price:String(p.price),id:p.id,note:p.note||""};});
+      setLocalPrices(map);
+    }
+  },[specPriceAdminOpen]);
+  const [winW,setWinW]=useState(window.innerWidth);
+  useEffect(()=>{const h=()=>setWinW(window.innerWidth);window.addEventListener("resize",h);return()=>window.removeEventListener("resize",h);},[]);
 
   // PDF プレゼン
   const [pdfSelectModal,setPdfSelectModal]=useState(null);
@@ -1853,6 +2430,19 @@ export default function App(){
         .catch(()=>setPriceLoaded(true));
     }
   },[config]);
+
+  // spec_prices: configが変わるたびに再取得
+  useEffect(()=>{
+    if(config?.url&&config?.key){
+      sbGetSpecPrices(config.url,config.key).then(setSpecPrices).catch(()=>{});
+    }
+  },[config]);
+  useEffect(()=>{
+    if(config?.url&&config?.key){
+      sbGetSubOptions(config.url,config.key).then(setSubOptions).catch(()=>{});
+    }
+  },[config]);
+
   function saveConfig(cfg){localStorage.setItem(CONFIG_KEY,JSON.stringify(cfg));setConfig(cfg);}
 
   const filtered=cases.filter(c=>{
@@ -2207,7 +2797,7 @@ export default function App(){
           </div>
           <div style={{display:"flex",alignItems:"center",gap:8}}>
             {favorites.size>0&&<button onClick={()=>{setShowFavs(!showFavs);setView("gallery");}} style={{padding:"5px 12px",border:`1px solid ${showFavs?"#c9a96e":"#e0d8cc"}`,borderRadius:20,background:showFavs?"#fff8ee":"white",cursor:"pointer",fontSize:12,color:showFavs?"#c9a96e":"#5a4a3a"}}>♥ {favorites.size}</button>}
-            <button onClick={()=>setView(["admin","adminForm"].includes(view)?"gallery":(adminUnlocked?"admin":"adminLogin"))} style={{padding:"5px 12px",border:"1px solid #e0d8cc",borderRadius:20,background:["admin","adminForm"].includes(view)?"#fff8ee":"white",cursor:"pointer",fontSize:12,color:"#8a7a6a"}}>{["admin","adminForm"].includes(view)?"← ギャラリーへ":"⚙ 管理"}</button>
+            <button onClick={()=>setView(["admin","adminForm","landAdmin","market"].includes(view)?"gallery":(adminUnlocked?"admin":"adminLogin"))} style={{padding:"5px 12px",border:"1px solid #e0d8cc",borderRadius:20,background:["admin","adminForm","landAdmin","market"].includes(view)?"#fff8ee":"white",cursor:"pointer",fontSize:12,color:"#8a7a6a"}}>{["admin","adminForm","landAdmin","market"].includes(view)?"← ギャラリーへ":"⚙ 管理"}</button>
           </div>
         </div>
       </header>
@@ -2238,6 +2828,10 @@ export default function App(){
                   {batchProcessing?`⏳ 処理中... ${batchProgress.done}/${batchProgress.total}件`:"🤖 未入力物件を一括AI自動入力"}
                 </button>
                 <button onClick={batchApplyDefaultSpecs} style={{padding:"9px 16px",background:"#5a7a5a",color:"white",border:"none",borderRadius:8,fontSize:13,cursor:"pointer",fontWeight:700}}>⚙ 仕様デフォルト一括適用</button>
+                <button onClick={()=>setSpecPriceAdminOpen(true)} style={{padding:"9px 16px",background:"#3a5a8a",color:"white",border:"none",borderRadius:8,fontSize:13,cursor:"pointer",fontWeight:700}}>💰 仕様価格設定</button>
+                <button onClick={()=>setView("subOptionAdmin")} style={{padding:"9px 16px",background:"#5a3a8a",color:"white",border:"none",borderRadius:8,fontSize:13,cursor:"pointer",fontWeight:700}}>🔧 サブオプション管理</button>
+                <button onClick={()=>setView("landAdmin")} style={{padding:"9px 16px",background:"#5a7a3a",color:"white",border:"none",borderRadius:8,fontSize:13,cursor:"pointer",fontWeight:700}}>🏞 売土地管理</button>
+                <button onClick={()=>setView("market")} style={{padding:"9px 16px",background:"#8a5a3a",color:"white",border:"none",borderRadius:8,fontSize:13,cursor:"pointer",fontWeight:700}}>📈 相場・地価</button>
                 <button onClick={()=>fetchCases(config)} style={{padding:"7px 14px",border:"1px solid #c9b89a",borderRadius:7,background:"white",cursor:"pointer",fontSize:12}}>↺</button>
                 <button onClick={openNew} style={{padding:"9px 20px",background:"#c9a96e",color:"white",border:"none",borderRadius:8,fontSize:13,cursor:"pointer",fontWeight:700}}>＋ 新規追加</button>
               </div>
@@ -2256,6 +2850,118 @@ export default function App(){
             );})}
           </div>
           {deleteConfirm&&<div style={{position:"fixed",inset:0,background:"rgba(0,0,0,.55)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:200}}><div style={{background:"white",borderRadius:12,padding:"32px 36px",textAlign:"center",maxWidth:320,width:"90%"}}><div style={{fontSize:36,marginBottom:12}}>🗑️</div><h3 style={{margin:"0 0 6px"}}>削除しますか？</h3><p style={{color:"#6a5a4a",fontSize:13,margin:"0 0 20px"}}>データも削除されます。</p><div style={{display:"flex",gap:10,justifyContent:"center"}}><button onClick={()=>setDeleteConfirm(null)} style={{padding:"9px 20px",border:"1px solid #d4cfc5",borderRadius:7,background:"white",cursor:"pointer"}}>キャンセル</button><button onClick={()=>handleDelete(deleteConfirm)} style={{padding:"9px 20px",background:"#c0392b",color:"white",border:"none",borderRadius:7,cursor:"pointer",fontWeight:700}}>削除する</button></div></div></div>}
+
+          {/* 仕様価格設定モーダル */}
+          {specPriceAdminOpen&&(()=>{
+            const SPEC_LABELS={
+              kitchen:"キッチン",bath:"浴室",washroom:"洗面化粧台",toilet:"トイレ",
+              sash:"サッシ",wallInsulation:"壁断熱",ceilingInsulation:"天井断熱",
+              floorInsulation:"床断熱",insulationGrade:"断熱等級",ventilation:"換気システム",
+              longLife:"長期優良住宅",floorMaterial:"床材",outerWall:"外壁",roof:"屋根",
+              damper:"制震ダンパー",
+            };
+            const solarOpts=SOLAR_KW.map(v=>v+"kW");
+            const batteryOpts=BATTERY_KWH.map(v=>v+"kWh");
+            const allFields=[
+              ...Object.keys(SPEC_OPTS).map(k=>{
+                const baseOpts=SPEC_OPTS[k];
+                const dbOpts=specPrices.filter(p=>p.spec_field===k).map(p=>p.spec_value).filter(v=>!baseOpts.includes(v));
+                return{key:k,label:SPEC_LABELS[k]||k,opts:[...baseOpts,...dbOpts]};
+              }),
+              {key:"solarKw",label:"太陽光パネル",opts:solarOpts},
+              {key:"batteryKwh",label:"蓄電池",opts:batteryOpts},
+            ];
+            async function saveOne(field,val){
+              const k=`${field}__${val}`;
+              const entry=localPrices[k]||{price:"0",note:""};
+              setSpecPriceSaving(s=>({...s,[k]:true}));
+              try{
+                const item={spec_field:field,spec_value:val,price:Number(entry.price)||0,note:entry.note||"",...(entry.id?{id:entry.id}:{})};
+                const saved=await sbUpsertSpecPrice(config.url,config.key,item);
+                setLocalPrices(p=>({...p,[k]:{price:String(saved.price),id:saved.id,note:saved.note||""}}));
+                setSpecPrices(prev=>{const next=prev.filter(p=>!(p.spec_field===field&&p.spec_value===val));return[...next,saved];});
+              }catch(e){alert("保存失敗: "+e.message);}
+              finally{setSpecPriceSaving(s=>({...s,[k]:false}));}
+            }
+            async function addNewOpt(){
+              const field=newOptField.trim();const val=newOptValue.trim();
+              if(!field||!val)return;
+              const baseOpts=SPEC_OPTS[field]||[];
+              const k=`${field}__${val}`;
+              if(localPrices[k]||baseOpts.includes(val)){alert("このオプションは既に存在します");return;}
+              setNewOptAdding(true);
+              try{
+                const item={spec_field:field,spec_value:val,price:0,note:""};
+                const saved=await sbUpsertSpecPrice(config.url,config.key,item);
+                setLocalPrices(p=>({...p,[k]:{price:"0",id:saved.id,note:""}}));
+                setSpecPrices(prev=>[...prev,saved]);
+                setNewOptValue("");
+              }catch(e){alert("追加失敗: "+e.message);}
+              finally{setNewOptAdding(false);}
+            }
+            return(
+              <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,.6)",display:"flex",alignItems:"flex-start",justifyContent:"center",zIndex:300,overflowY:"auto",padding:"40px 20px"}}>
+                <div style={{background:"white",borderRadius:12,width:"100%",maxWidth:860,padding:"28px 32px"}}>
+                  <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:20}}>
+                    <h3 style={{margin:0,fontSize:18}}>💰 仕様価格設定</h3>
+                    <button onClick={()=>setSpecPriceAdminOpen(false)} style={{background:"none",border:"none",fontSize:22,cursor:"pointer",color:"#888"}}>✕</button>
+                  </div>
+                  <p style={{fontSize:12,color:"#6a5a4a",marginTop:0,marginBottom:20}}>各仕様オプションの価格（円）を設定してください。仕様選択ページで差額計算に使用されます。</p>
+                  {allFields.map(({key,label,opts})=>(
+                    <div key={key} style={{marginBottom:20,padding:16,border:"1px solid #e8e2d8",borderRadius:8}}>
+                      <div style={{fontSize:13,fontWeight:700,color:"#3a3028",marginBottom:10}}>{label}</div>
+                      <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(260px,1fr))",gap:8}}>
+                        {opts.map(opt=>{
+                          const k=`${key}__${opt}`;
+                          const entry=localPrices[k]||{price:"",note:""};
+                          const isDbOnly=!SPEC_OPTS[key]?.includes(opt);
+                          return(
+                            <div key={opt} style={{background:"#faf8f5",border:`1px solid ${isDbOnly?"#f5c6cb":"#e0d8d0"}`,borderRadius:6,padding:"8px 12px"}}>
+                              <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:6}}>
+                                <div style={{fontSize:12,color:"#5a4a3a"}}>{opt}{isDbOnly&&<span style={{marginLeft:6,fontSize:10,background:"#fce4ec",color:"#c62828",padding:"1px 5px",borderRadius:4}}>追加</span>}</div>
+                                {isDbOnly&&entry.id&&(
+                                  <button onClick={async()=>{if(!window.confirm(`「${opt}」を削除しますか？`))return;await sbDeleteSpecPrice(config.url,config.key,entry.id);setSpecPrices(prev=>prev.filter(p=>p.id!==entry.id));setLocalPrices(p=>{const n={...p};delete n[k];return n;});}} style={{padding:"2px 8px",border:"1px solid #f5c6cb",borderRadius:4,background:"#fff5f5",color:"#c0392b",cursor:"pointer",fontSize:10}}>削除</button>
+                                )}
+                              </div>
+                              <div style={{display:"flex",gap:6,alignItems:"center"}}>
+                                <input type="number" placeholder="0" value={entry.price} onChange={e=>setLocalPrices(p=>({...p,[k]:{...entry,price:e.target.value}}))} style={{width:110,padding:"5px 8px",border:"1px solid #d4cfc5",borderRadius:5,fontSize:12}} />
+                                <span style={{fontSize:11,color:"#8a7a6a"}}>円</span>
+                                <button onClick={()=>saveOne(key,opt)} disabled={specPriceSaving[k]} style={{padding:"4px 12px",background:specPriceSaving[k]?"#aaa":"#3a5a8a",color:"white",border:"none",borderRadius:5,fontSize:12,cursor:specPriceSaving[k]?"not-allowed":"pointer"}}>{specPriceSaving[k]?"…":"保存"}</button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
+                  {/* 新規オプション追加フォーム */}
+                  <div style={{marginTop:24,padding:20,border:"2px dashed #c9b89a",borderRadius:8,background:"#fffdf8"}}>
+                    <div style={{fontSize:13,fontWeight:700,color:"#3a3028",marginBottom:6}}>＋ 新しい仕様オプションを追加</div>
+                    <p style={{fontSize:11,color:"#8a7a6a",margin:"0 0 14px"}}>標準選択肢にないメーカー・仕様を追加できます。追加後は上の欄で価格設定できます。</p>
+                    <div style={{display:"flex",gap:10,alignItems:"flex-end",flexWrap:"wrap"}}>
+                      <div style={{flex:"0 0 200px"}}>
+                        <div style={{fontSize:11,color:"#6a5a4a",marginBottom:4}}>カテゴリ</div>
+                        <select value={newOptField} onChange={e=>setNewOptField(e.target.value)} style={{width:"100%",padding:"8px",border:"1px solid #d4cfc5",borderRadius:6,fontSize:12,background:"white"}}>
+                          <option value="">選択してください</option>
+                          {Object.keys(SPEC_OPTS).map(k=><option key={k} value={k}>{SPEC_LABELS[k]||k}</option>)}
+                        </select>
+                      </div>
+                      <div style={{flex:"1 1 180px"}}>
+                        <div style={{fontSize:11,color:"#6a5a4a",marginBottom:4}}>オプション名（メーカー名など）</div>
+                        <input value={newOptValue} onChange={e=>setNewOptValue(e.target.value)} onKeyDown={e=>{if(e.key==="Enter")addNewOpt();}} placeholder="例：パナソニック" style={{width:"100%",padding:"8px",border:"1px solid #d4cfc5",borderRadius:6,fontSize:12,boxSizing:"border-box"}}/>
+                      </div>
+                      <button onClick={addNewOpt} disabled={newOptAdding||!newOptField||!newOptValue.trim()} style={{padding:"8px 20px",background:newOptAdding||!newOptField||!newOptValue.trim()?"#aaa":"#c9a96e",color:"white",border:"none",borderRadius:6,fontSize:13,cursor:newOptAdding||!newOptField||!newOptValue.trim()?"not-allowed":"pointer",fontWeight:700,whiteSpace:"nowrap"}}>
+                        {newOptAdding?"追加中…":"追加する"}
+                      </button>
+                    </div>
+                  </div>
+                  <div style={{textAlign:"right",marginTop:16}}>
+                    <button onClick={()=>setSpecPriceAdminOpen(false)} style={{padding:"10px 24px",background:"#1e3a5f",color:"white",border:"none",borderRadius:8,fontSize:13,cursor:"pointer",fontWeight:700}}>閉じる</button>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
         </div>
       )}
 
@@ -2709,6 +3415,7 @@ export default function App(){
               <div style={{display:"flex",gap:10,alignItems:"center"}}>
                 <button onClick={e=>toggleFav(c._sbId,e)} style={{width:36,height:36,borderRadius:"50%",border:`1px solid ${V.border}`,background:V.card,cursor:"pointer",fontSize:18,color:isFav?"#e05050":"#ccc",display:"flex",alignItems:"center",justifyContent:"center"}}>{isFav?"♥":"♡"}</button>
                 <button onClick={()=>{setPdfSelectModal(c);}} style={{padding:"8px 16px",background:V.primary,color:"white",border:"none",borderRadius:4,fontSize:13,fontWeight:600,cursor:"pointer",fontFamily:SANS}}>📄 プレゼン資料</button>
+                <button onClick={()=>{setCustomerSpecs({...(c.specs||{})});setSpecSelectTab(0);setWizardLevel(0);setView("specSelect");window.scrollTo(0,0);}} style={{padding:"8px 16px",background:"#1e7c3f",color:"white",border:"none",borderRadius:4,fontSize:13,fontWeight:600,cursor:"pointer",fontFamily:SANS}}>📋 お見積りページへ</button>
                 <button onClick={()=>{setView("gallery");setSelected(null);window.scrollTo(0,0);}} style={{padding:"8px 16px",border:`1px solid ${V.border}`,borderRadius:4,background:V.card,cursor:"pointer",fontSize:13,color:V.muted,fontFamily:SANS}}>← 一覧へ戻る</button>
               </div>
             </div>
@@ -2951,7 +3658,20 @@ export default function App(){
               {(()=>{
                 const casePI = priceItems.filter(p=>p.display_client&&String(p.case_id)===String(c._sbId));
                 const bpTotal = casePI.reduce((s,p)=>s+(p.calc_type==="unit_price"?(Number(p.unit_price)||0)*(Number(p.quantity)||1):(Number(p.amount)||0)),0);
+                const baseSpecs=c.specs||{};
+                const specAdj=customerSpecs?Object.keys(customerSpecs).reduce((sum,field)=>{
+                  const newVal=customerSpecs[field];const baseVal=baseSpecs[field];
+                  const newP=specPrices.find(p=>p.spec_field===field&&p.spec_value===newVal)?.price||0;
+                  const baseP=specPrices.find(p=>p.spec_field===field&&p.spec_value===baseVal)?.price||0;
+                  return sum+(newP-baseP);
+                },0):0;
                 return(<>
+                  {customerSpecs&&specAdj!==0&&(
+                    <div style={{background:specAdj>0?"#fff3e0":"#e8f5e9",border:`1px solid ${specAdj>0?"#ffb74d":"#66bb6a"}`,borderRadius:4,padding:"12px 24px",margin:"0 32px 8px",fontSize:14,color:specAdj>0?"#e65100":"#1b5e20",display:"flex",alignItems:"center",justifyContent:"space-between"}}>
+                      <span>仕様カスタマイズ調整: <strong>{specAdj>0?"+":""}{specAdj.toLocaleString()}円</strong></span>
+                      <button onClick={()=>setCustomerSpecs(null)} style={{fontSize:12,color:"#888",background:"none",border:"1px solid #ccc",borderRadius:4,padding:"2px 10px",cursor:"pointer"}}>リセット</button>
+                    </div>
+                  )}
                   <PriceSection
                     priceItems={casePI}
                     caseId={c._sbId}
@@ -3014,6 +3734,498 @@ export default function App(){
           </div>
         );
       })()}
+
+      {/* ── お客様専用ページ（ウィザード形式 仕様選択） ── */}
+      {view==="specSelect"&&selectedCase&&(()=>{
+        const c=selectedCase;
+        const isMobile=winW<640;
+        const V={bg:"#f8f9fb",card:"#ffffff",fg:"#1a2233",primary:"#1e3a5f",secondary:"#edf2f9",muted:"#5c6b7a",border:"#d5dce8",accent:"#2a5fa8"};
+        const SANS="'Noto Sans JP','Hiragino Kaku Gothic ProN','Meiryo',sans-serif";
+        const SERIF="'Noto Serif JP',Georgia,'Times New Roman',serif";
+
+        const ALL_FIELDS=[
+          {key:"kitchen",label:"キッチン",q:"キッチンメーカーを選んでください"},
+          {key:"bath",label:"浴室",q:"浴室（ユニットバス）を選んでください"},
+          {key:"washroom",label:"洗面化粧台",q:"洗面化粧台を選んでください"},
+          {key:"toilet",label:"トイレ",q:"トイレを選んでください"},
+          {key:"sash",label:"サッシ",q:"サッシを選んでください"},
+          {key:"wallInsulation",label:"壁断熱材",q:"壁の断熱材を選んでください"},
+          {key:"ceilingInsulation",label:"天井断熱材",q:"天井の断熱材を選んでください"},
+          {key:"floorInsulation",label:"床断熱材",q:"床の断熱材を選んでください"},
+          {key:"insulationGrade",label:"断熱等級",q:"断熱等級を選んでください"},
+          {key:"ventilation",label:"換気システム",q:"換気システムを選んでください"},
+          {key:"longLife",label:"長期優良住宅",q:"長期優良住宅認定を取得しますか？"},
+          {key:"floorMaterial",label:"床材",q:"床材を選んでください"},
+          {key:"outerWall",label:"外壁",q:"外壁材を選んでください"},
+          {key:"roof",label:"屋根",q:"屋根材を選んでください"},
+          {key:"solarKw",label:"太陽光パネル",q:"太陽光パネルの容量を選んでください",opts:SOLAR_KW.map(v=>v+"kW")},
+          {key:"batteryKwh",label:"蓄電池",q:"蓄電池の容量を選んでください",opts:BATTERY_KWH.map(v=>v+"kWh")},
+          {key:"damper",label:"制震ダンパー",q:"制震ダンパーを設置しますか？"},
+        ];
+
+        const baseSpecs=c.specs||{};
+        const cs=customerSpecs||{...baseSpecs};
+        const fi=specSelectTab;
+        const lv=wizardLevel;
+        const field=ALL_FIELDS[Math.min(fi,ALL_FIELDS.length-1)];
+
+        function getOpts(fkey){
+          const f=ALL_FIELDS.find(x=>x.key===fkey);
+          if(f?.opts)return f.opts;
+          const base=SPEC_OPTS[fkey]||[];
+          const db=specPrices.filter(p=>p.spec_field===fkey).map(p=>p.spec_value).filter(v=>!base.includes(v));
+          return [...base,...db];
+        }
+        function getPrice(fkey,val){const sp=specPrices.find(p=>p.spec_field===fkey&&p.spec_value===val);return sp?sp.price:null;}
+        function getDelta(fkey,val){const bv=baseSpecs[fkey]||"";const np=getPrice(fkey,val);const bp=getPrice(fkey,bv);if(np===null&&bp===null)return null;return(np||0)-(bp||0);}
+        function hasL2(fkey,val){if(!val)return false;return subOptions.some(o=>o.spec_field===fkey&&o.parent_value===val);}
+        function hasL3(fkey,sub1){if(!sub1)return false;return subOptions.some(o=>o.spec_field===fkey&&o.parent_value===sub1);}
+
+        function goNext(){
+          const fkey=field.key;
+          const cur=cs[fkey]||"";
+          const sub1=cs[fkey+"_sub1"]||"";
+          const nextFi=fi+1;
+          if(lv===0){
+            if(hasL2(fkey,cur)){setWizardLevel(1);window.scrollTo(0,0);return;}
+          }else if(lv===1){
+            if(hasL3(fkey,sub1)){setWizardLevel(2);window.scrollTo(0,0);return;}
+          }
+          if(nextFi<ALL_FIELDS.length){setSpecSelectTab(nextFi);setWizardLevel(0);window.scrollTo(0,0);}
+          else{setWizardLevel(99);window.scrollTo(0,0);}// 完了画面
+        }
+        function goPrev(){
+          if(lv===2){setWizardLevel(1);window.scrollTo(0,0);return;}
+          if(lv===1){setWizardLevel(0);window.scrollTo(0,0);return;}
+          if(lv===99){
+            // 最後のフィールドに戻る
+            const lastFi=ALL_FIELDS.length-1;
+            const lastF=ALL_FIELDS[lastFi];
+            const lSub1=cs[lastF.key+"_sub1"]||"";
+            const lCur=cs[lastF.key]||"";
+            setSpecSelectTab(lastFi);
+            if(hasL3(lastF.key,lSub1))setWizardLevel(2);
+            else if(hasL2(lastF.key,lCur))setWizardLevel(1);
+            else setWizardLevel(0);
+            window.scrollTo(0,0);return;
+          }
+          if(fi===0){return;}
+          const prevFi=fi-1;
+          const pf=ALL_FIELDS[prevFi];
+          const pCur=cs[pf.key]||"";
+          const pSub1=cs[pf.key+"_sub1"]||"";
+          setSpecSelectTab(prevFi);
+          if(hasL3(pf.key,pSub1))setWizardLevel(2);
+          else if(hasL2(pf.key,pCur))setWizardLevel(1);
+          else setWizardLevel(0);
+          window.scrollTo(0,0);
+        }
+
+        // 価格計算
+        const totalAdj=Object.keys(cs).reduce((sum,k)=>{
+          if(k.endsWith("_sub1")||k.endsWith("_sub2")){const val=cs[k];if(!val)return sum;const bf=k.replace(/_sub[12]$/,"");const opt=subOptions.find(o=>o.spec_field===bf&&o.value===val);return sum+(opt?opt.price_delta:0);}
+          const d=getDelta(k,cs[k]);return sum+(d||0);
+        },0);
+        const casePI=priceItems.filter(p=>p.display_client&&String(p.case_id)===String(c._sbId));
+        const bpTotal=casePI.reduce((s,p)=>s+(p.calc_type==="unit_price"?(Number(p.unit_price)||0)*(Number(p.quantity)||1):(Number(p.amount)||0)),0);
+        const grandTotal=bpTotal+totalAdj;
+
+        // カード背景色
+        const CARD_COLORS={
+          "タカラスタンダード":["#7B1A1A","#c0392b"],"TOTO":["#0a2456","#1a4a9f"],"LIXIL":["#9B1A2A","#c0392b"],
+          "クリナップ":["#0a3a7a","#1a65c0"],"Panasonic":["#0a3a6a","#0061A1"],"造作":["#4a3a1a","#7a6a3a"],
+          "アクリア":["#1a4a2a","#2e7d32"],"アクアフォーム":["#1a3a6a","#1565c0"],"アクアフォーム（屋根）":["#1a3a6a","#1565c0"],
+          "アルミ樹脂複合サッシ（ペアガラス）":["#3a3a5a","#5a5a8a"],"樹脂サッシ（ペアガラス）":["#2a4a3a","#3a7a5a"],"樹脂サッシ（トリプルガラス）":["#1a2a4a","#2a4a7a"],
+          "窯業系サイディング":["#5a4a3a","#8a7a6a"],"ガルバリウム鋼板":["#2a2a3a","#4a4a5a"],"スレート":["#3a3a4a","#6a6a7a"],"瓦":["#6a3a1a","#9a5a2a"],
+          "コンビットリアージュ":["#6a5a2a","#9a8a4a"],"コンビットグラード":["#5a4a1a","#8a7a3a"],"コンビットランダム":["#7a6a2a","#aa9a5a"],
+          "1種":["#1a3a5a","#2e5d8a"],"3種":["#2a4a2a","#4a7a5a"],"有":["#1a4a2a","#2e7d32"],"無":["#4a4a4a","#7a7a7a"],
+        };
+        function cardGrad(val){const c=CARD_COLORS[val];if(c)return`linear-gradient(135deg,${c[0]},${c[1]})`;const h=(val||"").split("").reduce((a,b)=>a+b.charCodeAt(0),0);const hues=["#1e3a5f","#2d5016","#5a2d00","#4a0e5a","#0a4a4a","#4a2020","#1a4a3a"];return hues[h%hues.length];}
+        function fmtD(d){if(d===null||d===undefined)return null;if(d===0)return{t:"標準",c:"#1e7c3f"};return{t:(d>0?"+":"")+Math.round(d/10000)+"万円",c:d>0?"#c65a00":"#1e7c3f"};}
+
+        // 完了画面
+        if(lv===99){
+          const LMAP={kitchen:"キッチン",bath:"浴室",washroom:"洗面台",toilet:"トイレ",sash:"サッシ",wallInsulation:"壁断熱",ceilingInsulation:"天井断熱",floorInsulation:"床断熱",insulationGrade:"断熱等級",ventilation:"換気",longLife:"長期優良",floorMaterial:"床材",outerWall:"外壁",roof:"屋根",damper:"制震",solarKw:"太陽光",batteryKwh:"蓄電池"};
+          const changed=ALL_FIELDS.filter(f=>cs[f.key]&&cs[f.key]!==(baseSpecs[f.key]||""));
+          return(
+            <div style={{fontFamily:SANS,background:V.bg,minHeight:"100vh",color:V.fg}}>
+              <div style={{background:V.primary,padding:"14px 24px",display:"flex",alignItems:"center",justifyContent:"space-between"}}>
+                <div style={{display:"flex",alignItems:"center",gap:10}}>
+                  <span style={{fontSize:20,color:"white"}}>🏠</span>
+                  <span style={{fontSize:14,fontWeight:600,color:"white"}}>{c.title||"物件"}</span>
+                </div>
+                <button onClick={()=>{setView("gallery");window.scrollTo(0,0);}} style={{padding:"6px 12px",border:"1px solid rgba(255,255,255,.4)",borderRadius:6,background:"rgba(255,255,255,.1)",cursor:"pointer",fontSize:12,color:"white",fontFamily:SANS}}>← 一覧へ</button>
+              </div>
+              <div style={{maxWidth:680,margin:"0 auto",padding:isMobile?"24px 16px 100px":"48px 24px 100px",textAlign:"center"}}>
+                <div style={{fontSize:56,marginBottom:16}}>✅</div>
+                <h2 style={{fontFamily:SERIF,fontSize:isMobile?22:28,fontWeight:500,color:V.fg,margin:"0 0 8px"}}>仕様選択が完了しました</h2>
+                <p style={{fontSize:14,color:V.muted,margin:"0 0 32px"}}>選択された仕様をご確認ください</p>
+                {bpTotal>0&&(
+                  <div style={{background:V.primary,borderRadius:16,padding:"24px 32px",marginBottom:28,color:"white",textAlign:"center"}}>
+                    <div style={{fontSize:12,opacity:.8,marginBottom:4}}>お客様概算合計</div>
+                    <div style={{fontSize:isMobile?28:36,fontWeight:700}}>¥{grandTotal.toLocaleString()}</div>
+                    {totalAdj!==0&&<div style={{fontSize:13,opacity:.8,marginTop:6}}>カスタマイズ差額: {totalAdj>0?"+":""}{totalAdj.toLocaleString()}円</div>}
+                  </div>
+                )}
+                {changed.length>0&&(
+                  <div style={{background:V.card,border:`1px solid ${V.border}`,borderRadius:12,padding:20,marginBottom:24,textAlign:"left"}}>
+                    <div style={{fontSize:13,fontWeight:700,color:V.primary,marginBottom:12}}>選択済み仕様</div>
+                    {ALL_FIELDS.map(f=>{
+                      const v=cs[f.key];if(!v)return null;
+                      const s1=cs[f.key+"_sub1"];const s2=cs[f.key+"_sub2"];
+                      const d=getDelta(f.key,v);const df=fmtD(d);
+                      return(
+                        <div key={f.key} style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",padding:"8px 0",borderBottom:`1px solid ${V.border}`}}>
+                          <div>
+                            <div style={{fontSize:12,color:V.muted}}>{f.label}</div>
+                            <div style={{fontSize:14,fontWeight:600,color:V.fg}}>{v}</div>
+                            {s1&&<div style={{fontSize:12,color:V.muted,marginTop:2}}>シリーズ: {s1}{s2&&` / ${s2}`}</div>}
+                          </div>
+                          {df&&<span style={{fontSize:12,fontWeight:600,color:df.c,marginLeft:8,whiteSpace:"nowrap"}}>{df.t}</span>}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+                <div style={{display:"flex",gap:12,justifyContent:"center",flexWrap:"wrap"}}>
+                  <button onClick={goPrev} style={{padding:"12px 28px",border:`1px solid ${V.border}`,borderRadius:8,background:V.card,cursor:"pointer",fontSize:14,color:V.muted,fontFamily:SANS}}>← 戻って修正</button>
+                  <button onClick={()=>{setSpecSelectTab(0);setWizardLevel(0);setCustomerSpecs({...baseSpecs});window.scrollTo(0,0);}} style={{padding:"12px 28px",border:`1px solid ${V.border}`,borderRadius:8,background:V.card,cursor:"pointer",fontSize:14,color:V.muted,fontFamily:SANS}}>最初からやり直す</button>
+                </div>
+                <p style={{fontSize:11,color:V.muted,marginTop:24}}>※本価格は概算です。敷地条件・法規条件・施工条件により変動する場合があります。</p>
+              </div>
+            </div>
+          );
+        }
+
+        // 現在ステップのカード生成
+        const currentVal=cs[field.key]||"";
+        const currentSub1=cs[field.key+"_sub1"]||"";
+        const currentSub2=cs[field.key+"_sub2"]||"";
+        // L1メーカー画像（カテゴリ別代表画像）
+        const L1_IMGS={
+          kitchen:{
+            "LIXIL":"https://storage.googleapis.com/lixil-wp/sites/1/2026/03/1b2987ee-26cc_r0504ap_g4_c60-default-pc-img01.jpg",
+            "クリナップ":"https://cleanup.jp/kitchen/stedia/img/intro_slider01_01.jpg",
+          },
+          bath:{
+            "LIXIL":"https://www.lixil.co.jp/lineup/bathroom/spage/pic/spage-img-01.jpg",
+          },
+          washroom:{
+            "TOTO":"https://toto.imagewave.pictures/14022206D302_web000.jpg",
+          },
+          toilet:{
+            "TOTO":"https://toto.imagewave.pictures/neoNX_webPC001.jpg",
+            "LIXIL":"https://storage.googleapis.com/lixil-wp/sites/1/2026/03/f3c4d65f-01_26satis_fix_tk26-default_keyvisual_img_02-pc.jpg",
+          },
+        };
+
+        let cards=[];
+        let stepQ=field.q;
+        if(lv===0){
+          const opts=getOpts(field.key);
+          cards=opts.map(opt=>({value:opt,label:opt,isSelected:currentVal===opt,isBase:(baseSpecs[field.key]||"")===opt,delta:getDelta(field.key,opt),rawDelta:false,imageUrl:(L1_IMGS[field.key]||{})[opt]||null}));
+        }else if(lv===1){
+          stepQ=`「${currentVal}」のシリーズを選んでください`;
+          const l2=subOptions.filter(o=>o.spec_field===field.key&&o.parent_value===currentVal).sort((a,b)=>a.sort_order-b.sort_order);
+          cards=l2.map(o=>({value:o.value,label:o.label||o.value,isSelected:currentSub1===o.value,isBase:o.price_delta===0,delta:o.price_delta,rawDelta:true,imageUrl:o.image_url||null}));
+        }else{
+          stepQ=`「${currentSub1}」の詳細を選んでください`;
+          const l3=subOptions.filter(o=>o.spec_field===field.key&&o.parent_value===currentSub1).sort((a,b)=>a.sort_order-b.sort_order);
+          cards=l3.map(o=>({value:o.value,label:o.label||o.value,isSelected:currentSub2===o.value,isBase:o.price_delta===0,delta:o.price_delta,rawDelta:true,imageUrl:o.image_url||null}));
+        }
+
+        // 進捗（概算）
+        const totalSteps=ALL_FIELDS.length;
+        const progressPct=Math.round((fi/totalSteps)*100);
+        const isAtStart=fi===0&&lv===0;
+
+        // カード選択ハンドラ
+        function selectCard(val){
+          if(lv===0)setCustomerSpecs(prev=>({...(prev||cs),[field.key]:val,[field.key+"_sub1"]:"",[field.key+"_sub2"]:""}));
+          else if(lv===1)setCustomerSpecs(prev=>({...(prev||cs),[field.key+"_sub1"]:val,[field.key+"_sub2"]:""}));
+          else setCustomerSpecs(prev=>({...(prev||cs),[field.key+"_sub2"]:val}));
+        }
+
+        // カード列数：3列以上だとモバイルで小さすぎる
+        const cols=isMobile?(cards.length<=2?"repeat(2,1fr)":"1fr"):(cards.length<=3?"repeat(3,1fr)":cards.length<=4?"repeat(2,1fr)":"repeat(3,1fr)");
+
+        return(
+          <div style={{fontFamily:SANS,background:V.bg,minHeight:"100vh",color:V.fg}}>
+
+            {/* ヘッダー */}
+            <div style={{background:V.primary,padding:isMobile?"12px 16px":"14px 28px",display:"flex",alignItems:"center",justifyContent:"space-between",position:"sticky",top:0,zIndex:100,boxShadow:"0 2px 8px rgba(0,0,0,.18)"}}>
+              <div style={{display:"flex",alignItems:"center",gap:10}}>
+                <span style={{fontSize:20,color:"white"}}>🏠</span>
+                <div>
+                  <div style={{fontSize:isMobile?10:12,color:"rgba(255,255,255,.65)",letterSpacing:".1em"}}>仕様選択</div>
+                  <div style={{fontSize:isMobile?13:15,fontWeight:600,color:"white"}}>{c.title||"物件名未設定"}</div>
+                </div>
+              </div>
+              <button onClick={()=>{setView("gallery");window.scrollTo(0,0);}} style={{padding:"6px 12px",border:"1px solid rgba(255,255,255,.35)",borderRadius:6,background:"rgba(255,255,255,.1)",cursor:"pointer",fontSize:12,color:"white",fontFamily:SANS}}>← 一覧</button>
+            </div>
+
+            {/* プログレスバー */}
+            <div style={{height:4,background:"#d5dce8"}}>
+              <div style={{height:4,background:V.accent,width:`${progressPct}%`,transition:"width .3s ease"}}/>
+            </div>
+            <div style={{background:"#edf2f9",padding:"6px 24px",display:"flex",justifyContent:"space-between",alignItems:"center"}}>
+              <span style={{fontSize:11,color:V.muted}}>{field.label}{lv===1?" › シリーズ":lv===2?" › 詳細":""}</span>
+              <span style={{fontSize:11,color:V.muted}}>{fi+1} / {totalSteps}</span>
+            </div>
+
+            {/* ステップ本体 */}
+            <div style={{maxWidth:760,margin:"0 auto",padding:isMobile?"24px 14px 200px":"36px 24px 180px"}}>
+              <h2 style={{fontFamily:SERIF,fontSize:isMobile?20:26,fontWeight:500,color:V.fg,margin:"0 0 6px",lineHeight:1.4}}>{stepQ}</h2>
+              {lv===0&&<p style={{fontSize:12,color:V.muted,margin:"0 0 24px"}}>標準仕様からの差額を表示しています。選択しない場合はスキップできます。</p>}
+              {lv>0&&<p style={{fontSize:12,color:V.muted,margin:"0 0 24px"}}>選択したメーカー・シリーズのオプションを選んでください。</p>}
+
+              {/* カードグリッド */}
+              <div style={{display:"grid",gridTemplateColumns:cols,gap:isMobile?12:16}}>
+                {cards.map(card=>{
+                  const df=fmtD(card.rawDelta?card.delta:card.delta);
+                  const imgH=isMobile?120:150;
+                  const emoji=field.key==="kitchen"?"🍳":field.key==="bath"?"🛁":field.key==="washroom"?"🪥":field.key==="toilet"?"🚽":field.key==="sash"?"🪟":field.key==="floorMaterial"?"🪵":field.key==="outerWall"?"🧱":field.key==="roof"?"🏠":field.key==="solarKw"?"☀️":field.key==="batteryKwh"?"🔋":field.key==="damper"?"⚡":lv===1?"📦":lv===2?"📐":"⚙️";
+                  return(
+                    <div key={card.value} onClick={()=>selectCard(card.value)} style={{borderRadius:14,overflow:"hidden",border:`3px solid ${card.isSelected?V.accent:"transparent"}`,boxShadow:card.isSelected?"0 0 0 1px "+V.accent+",0 4px 20px rgba(42,95,168,.18)":"0 2px 8px rgba(0,0,0,.08)",cursor:"pointer",background:V.card,transition:"box-shadow .15s,border-color .15s",position:"relative"}}>
+                      {/* 画像 or カラーブロック */}
+                      <div style={{height:imgH,position:"relative",overflow:"hidden",background:card.imageUrl?"#e8ecf0":cardGrad(card.value),display:"flex",alignItems:"center",justifyContent:"center"}}>
+                        {card.imageUrl&&<img src={card.imageUrl} alt={card.label} style={{width:"100%",height:"100%",objectFit:"cover",position:"absolute",inset:0}} onError={e=>{e.currentTarget.style.display="none";}}/>}
+                        {!card.imageUrl&&<span style={{fontSize:isMobile?28:36,opacity:.85,filter:"drop-shadow(0 2px 4px rgba(0,0,0,.3))",position:"relative",zIndex:1}}>{emoji}</span>}
+                        {card.isSelected&&(
+                          <div style={{position:"absolute",top:8,right:8,width:28,height:28,borderRadius:"50%",background:V.accent,display:"flex",alignItems:"center",justifyContent:"center",fontSize:14,color:"white",fontWeight:700,zIndex:2,boxShadow:"0 2px 6px rgba(0,0,0,.3)"}}>✓</div>
+                        )}
+                        {df&&<div style={{position:"absolute",bottom:8,left:8,background:"rgba(0,0,0,.55)",color:df.c==="#1e7c3f"?"#7fffb0":df.c==="#c65a00"?"#ffc070":"white",fontSize:11,fontWeight:700,padding:"2px 8px",borderRadius:6,zIndex:2,backdropFilter:"blur(4px)"}}>{df.t}</div>}
+                      </div>
+                      {/* テキストエリア */}
+                      <div style={{padding:isMobile?"10px 12px":"12px 16px"}}>
+                        <div style={{fontSize:isMobile?13:14,fontWeight:600,color:V.fg,lineHeight:1.4}}>{card.label}</div>
+                        {card.isBase&&<span style={{display:"inline-block",marginTop:4,fontSize:10,background:"#e8f5e9",color:"#2e7d32",padding:"2px 8px",borderRadius:10,fontWeight:600}}>標準</span>}
+                      </div>
+                    </div>
+                  );
+                })}
+                {/* L1のみ「選択しない」カード */}
+                {lv===0&&(
+                  <div onClick={()=>{setCustomerSpecs(prev=>({...(prev||cs),[field.key]:"",[field.key+"_sub1"]:"",[field.key+"_sub2"]:""}));}} style={{borderRadius:14,overflow:"hidden",border:`3px solid ${currentVal===""?V.accent:"transparent"}`,boxShadow:currentVal===""?"0 0 0 1px "+V.accent+",0 4px 20px rgba(42,95,168,.18)":"0 2px 8px rgba(0,0,0,.06)",cursor:"pointer",background:V.card,transition:"box-shadow .15s,border-color .15s"}}>
+                    <div style={{height:isMobile?90:110,background:"linear-gradient(135deg,#c8d0da,#a8b0ba)",display:"flex",alignItems:"center",justifyContent:"center",position:"relative"}}>
+                      {currentVal===""&&<div style={{position:"absolute",top:8,right:8,width:26,height:26,borderRadius:"50%",background:"white",display:"flex",alignItems:"center",justifyContent:"center",fontSize:14,color:V.accent,fontWeight:700}}>✓</div>}
+                      <span style={{fontSize:isMobile?26:32,opacity:.7}}>➖</span>
+                    </div>
+                    <div style={{padding:isMobile?"10px 12px":"12px 16px"}}>
+                      <div style={{fontSize:isMobile?13:14,fontWeight:600,color:V.muted}}>選択しない</div>
+                      <div style={{fontSize:11,color:"#aaa",marginTop:4}}>スキップ</div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* 固定フッター */}
+            <div style={{position:"fixed",bottom:0,left:0,right:0,zIndex:200,background:V.card,borderTop:`1px solid ${V.border}`,boxShadow:"0 -4px 20px rgba(0,0,0,.1)"}}>
+              {/* 価格サマリー */}
+              {bpTotal>0&&(
+                <div style={{background:V.primary,padding:isMobile?"8px 16px":"10px 28px",display:"flex",alignItems:"center",justifyContent:"space-between",gap:12}}>
+                  <div style={{display:"flex",alignItems:"center",gap:isMobile?12:24}}>
+                    <div>
+                      <div style={{fontSize:10,color:"rgba(255,255,255,.65)"}}>本体（概算）</div>
+                      <div style={{fontSize:isMobile?13:15,fontWeight:600,color:"white"}}>¥{bpTotal.toLocaleString()}</div>
+                    </div>
+                    <div style={{color:"rgba(255,255,255,.5)"}}>+</div>
+                    <div>
+                      <div style={{fontSize:10,color:"rgba(255,255,255,.65)"}}>カスタマイズ</div>
+                      <div style={{fontSize:isMobile?13:15,fontWeight:600,color:totalAdj>0?"#ffb347":totalAdj<0?"#7fff7f":"rgba(255,255,255,.8)"}}>{totalAdj===0?"± 0":(totalAdj>0?"+":"")+totalAdj.toLocaleString()}円</div>
+                    </div>
+                    <div style={{color:"rgba(255,255,255,.5)"}}>=</div>
+                    <div>
+                      <div style={{fontSize:10,color:"rgba(255,255,255,.65)"}}>概算合計</div>
+                      <div style={{fontSize:isMobile?16:20,fontWeight:700,color:"white"}}>¥{grandTotal.toLocaleString()}</div>
+                    </div>
+                  </div>
+                  <button onClick={()=>setCustomerSpecs({...baseSpecs})} style={{padding:"5px 10px",border:"1px solid rgba(255,255,255,.3)",borderRadius:6,background:"rgba(255,255,255,.1)",cursor:"pointer",fontSize:11,color:"rgba(255,255,255,.8)",fontFamily:SANS,whiteSpace:"nowrap",flexShrink:0}}>リセット</button>
+                </div>
+              )}
+              {/* ナビゲーション */}
+              <div style={{maxWidth:760,margin:"0 auto",padding:isMobile?"12px 16px":"14px 24px",display:"flex",alignItems:"center",gap:12}}>
+                <button onClick={goPrev} disabled={isAtStart} style={{flex:"0 0 auto",padding:isMobile?"12px 18px":"13px 28px",border:`1px solid ${V.border}`,borderRadius:8,background:isAtStart?"#f0f0f0":V.card,cursor:isAtStart?"default":"pointer",fontSize:13,color:isAtStart?"#bbb":V.muted,fontFamily:SANS,fontWeight:500}}>← 戻る</button>
+                <div style={{flex:1,display:"flex",justifyContent:"center"}}>
+                  <div style={{display:"flex",gap:4}}>
+                    {ALL_FIELDS.map((_,i)=><div key={i} style={{width:i===fi?16:6,height:6,borderRadius:3,background:i<fi?"#2a5fa8":i===fi?"#2a5fa8":"#d5dce8",transition:"width .2s,background .2s"}}/>)}
+                  </div>
+                </div>
+                <button onClick={goNext} style={{flex:"0 0 auto",padding:isMobile?"12px 22px":"13px 36px",border:"none",borderRadius:8,background:V.accent,cursor:"pointer",fontSize:13,color:"white",fontFamily:SANS,fontWeight:700,boxShadow:"0 2px 8px rgba(42,95,168,.35)"}}>
+                  {fi===ALL_FIELDS.length-1?"完了 ✓":"次へ →"}
+                </button>
+              </div>
+            </div>
+
+          </div>
+        );
+      })()}
+
+      {/* ── サブオプション管理 ── */}
+      {view==="subOptionAdmin"&&adminUnlocked&&(()=>{
+        const isMobile=winW<640;
+        const SLABELS={kitchen:"キッチン",bath:"浴室",washroom:"洗面化粧台",toilet:"トイレ",sash:"サッシ",wallInsulation:"壁断熱",ceilingInsulation:"天井断熱",floorInsulation:"床断熱",insulationGrade:"断熱等級",ventilation:"換気システム",longLife:"長期優良住宅",floorMaterial:"床材",outerWall:"外壁",roof:"屋根",damper:"制震ダンパー"};
+        const allFieldKeys=Object.keys(SPEC_OPTS);
+        function getL1Values(field){const fromOpts=SPEC_OPTS[field]||[];const fromDB=specPrices.filter(p=>p.spec_field===field).map(p=>p.spec_value);return[...new Set([...fromOpts,...fromDB])];}
+        function getChildOpts(field,parentValue){return subOptions.filter(o=>o.spec_field===field&&o.parent_value===parentValue).sort((a,b)=>a.sort_order-b.sort_order);}
+        async function handleAddSubOpt(){
+          const{spec_field,parent_value,value,label,price_delta,sort_order}=subOptForm;
+          if(!spec_field||!parent_value||!value){alert("カテゴリ・親値・値は必須です");return;}
+          setSubOptSaving(true);
+          try{
+            const item={spec_field,parent_value,value,label:label||null,price_delta:Number(price_delta)||0,sort_order:Number(sort_order)||0};
+            const saved=await sbUpsertSubOption(config.url,config.key,item);
+            setSubOptions(prev=>[...prev,saved]);
+            setSubOptForm(f=>({...f,parent_value:"",value:"",label:"",price_delta:"0",sort_order:"0"}));
+          }catch(e){alert("追加失敗: "+e.message);}
+          finally{setSubOptSaving(false);}
+        }
+        async function handleDeleteSubOpt(id){
+          if(!window.confirm("このサブオプションを削除しますか？"))return;
+          try{await sbDeleteSubOption(config.url,config.key,id);setSubOptions(prev=>prev.filter(o=>o.id!==id));}
+          catch(e){alert("削除失敗: "+e.message);}
+        }
+        async function handleUploadSubOptImage(opt,file){
+          setSubOptImgUploading(opt.id);
+          try{
+            const ext=file.name.split(".").pop()||"jpg";
+            const filename=`spec_${opt.spec_field}_id${opt.id}.${ext}`;
+            const upRes=await fetch(`${config.url}/storage/v1/object/case-images/spec-images/${filename}`,{
+              method:"POST",
+              headers:{"apikey":config.key,"Authorization":`Bearer ${config.key}`,"Content-Type":file.type,"x-upsert":"true"},
+              body:file,
+            });
+            if(!upRes.ok){const t=await upRes.text();throw new Error(`アップロード失敗: ${t}`);}
+            const publicUrl=`${config.url}/storage/v1/object/public/case-images/spec-images/${filename}`;
+            const patchQ=new URLSearchParams({id:`eq.${opt.id}`});
+            await fetch(`${config.url}/rest/v1/spec_sub_options?${patchQ}`,{
+              method:"PATCH",
+              headers:{"apikey":config.key,"Authorization":`Bearer ${config.key}`,"Content-Type":"application/json","Prefer":"return=minimal"},
+              body:JSON.stringify({image_url:publicUrl}),
+            });
+            setSubOptions(prev=>prev.map(o=>o.id===opt.id?{...o,image_url:publicUrl}:o));
+          }catch(e){alert("エラー: "+e.message);}
+          setSubOptImgUploading(null);
+        }
+        const displayFields=subOptAdminField?[subOptAdminField]:allFieldKeys;
+        return(
+          <div style={{maxWidth:1000,margin:"0 auto",padding:isMobile?"16px 12px":"28px 28px"}}>
+            {/* ヘッダー */}
+            <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:24}}>
+              <div>
+                <button onClick={()=>setView("admin")} style={{background:"none",border:"none",cursor:"pointer",color:"#8a7a6a",fontSize:13,padding:0,marginBottom:4}}>← 管理画面へ戻る</button>
+                <h2 style={{margin:0,fontSize:19}}>🔧 サブオプション管理</h2>
+              </div>
+              <button onClick={()=>sbGetSubOptions(config.url,config.key).then(setSubOptions).catch(()=>{})} style={{padding:"7px 14px",border:"1px solid #c9b89a",borderRadius:7,background:"white",cursor:"pointer",fontSize:12}}>↺ 再読み込み</button>
+            </div>
+            <p style={{fontSize:12,color:"#6a5a4a",marginTop:0,marginBottom:20}}>メーカー選択後に表示するシリーズ（L2）・詳細オプション（L3）を設定します。<br/>L2追加: 親値=メーカー名 / L3追加: 親値=L2のvalue</p>
+            {/* フィールドタブ */}
+            <div style={{display:"flex",gap:4,marginBottom:20,borderBottom:"2px solid #e8e2d8",paddingBottom:0,overflowX:"auto",WebkitOverflowScrolling:"touch"}}>
+              <button onClick={()=>setSubOptAdminField("")} style={{padding:isMobile?"7px 10px":"9px 16px",border:"none",borderBottom:subOptAdminField===""?"2px solid #1e3a5f":"2px solid transparent",marginBottom:-2,background:"none",cursor:"pointer",fontSize:12,fontWeight:subOptAdminField===""?700:400,color:subOptAdminField===""?"#1e3a5f":"#5c6b7a",whiteSpace:"nowrap"}}>すべて</button>
+              {allFieldKeys.map(k=>(
+                <button key={k} onClick={()=>{setSubOptAdminField(k);setSubOptForm(f=>({...f,spec_field:k}));}} style={{padding:isMobile?"7px 10px":"9px 16px",border:"none",borderBottom:subOptAdminField===k?"2px solid #1e3a5f":"2px solid transparent",marginBottom:-2,background:"none",cursor:"pointer",fontSize:12,fontWeight:subOptAdminField===k?700:400,color:subOptAdminField===k?"#1e3a5f":"#5c6b7a",whiteSpace:"nowrap",flexShrink:0}}>
+                  {SLABELS[k]||k}
+                  {subOptions.filter(o=>o.spec_field===k).length>0&&<span style={{marginLeft:4,background:"#5a3a8a",color:"white",borderRadius:20,padding:"1px 5px",fontSize:10}}>{subOptions.filter(o=>o.spec_field===k).length}</span>}
+                </button>
+              ))}
+            </div>
+            {/* オプション一覧 */}
+            {displayFields.map(field=>{
+              const l1Values=getL1Values(field);
+              const fieldSubOpts=subOptions.filter(o=>o.spec_field===field);
+              if(fieldSubOpts.length===0&&subOptAdminField)return null;
+              return(
+                <div key={field} style={{marginBottom:20,background:"white",borderRadius:10,border:"1px solid #e8e2d8",overflow:"hidden"}}>
+                  <div style={{background:"#f5f2ee",padding:"10px 18px",fontSize:13,fontWeight:700,color:"#3a3028",borderBottom:"1px solid #e8e2d8"}}>{SLABELS[field]||field}</div>
+                  <div style={{padding:16}}>
+                    {l1Values.length===0&&<div style={{fontSize:12,color:"#a89a8a"}}>L1オプションが未設定です（仕様価格設定でメーカーを追加してください）</div>}
+                    {l1Values.map(l1=>{
+                      const l2Opts=getChildOpts(field,l1);
+                      return(
+                        <div key={l1} style={{marginBottom:12,paddingBottom:12,borderBottom:"1px solid #f0ebe0"}}>
+                          <div style={{fontSize:13,fontWeight:700,color:"#1e3a5f",marginBottom:6}}>■ {l1}</div>
+                          {l2Opts.length===0&&<div style={{fontSize:11,color:"#a89a8a",marginLeft:16}}>L2なし</div>}
+                          {l2Opts.map(l2=>{
+                            const l3Opts=getChildOpts(field,l2.value);
+                            return(
+                              <div key={l2.id} style={{marginLeft:16,marginBottom:6}}>
+                                <div style={{display:"flex",alignItems:"center",gap:8,padding:"6px 10px",background:"#f0f4ff",borderRadius:6,border:"1px solid #c8d4f0"}}>
+                                  {/* サムネイル */}
+                                  <div style={{width:48,height:36,borderRadius:4,overflow:"hidden",flexShrink:0,background:"#d8e4f8",display:"flex",alignItems:"center",justifyContent:"center"}}>
+                                    {l2.image_url?<img src={l2.image_url} style={{width:"100%",height:"100%",objectFit:"cover"}} onError={e=>e.currentTarget.style.display="none"}/>:<span style={{fontSize:16}}>📷</span>}
+                                  </div>
+                                  <div style={{flex:1,fontSize:12}}>
+                                    <span style={{fontWeight:600}}>{l2.label||l2.value}</span>
+                                    {l2.label&&l2.label!==l2.value&&<span style={{marginLeft:6,fontSize:11,color:"#5c6b7a"}}>[{l2.value}]</span>}
+                                    <span style={{marginLeft:8,fontSize:11,color:l2.price_delta>0?"#c65a00":l2.price_delta<0?"#1e7c3f":"#888"}}>{l2.price_delta>0?"+":""}{Math.round(l2.price_delta/10000)}万円</span>
+                                  </div>
+                                  {/* 画像アップロード */}
+                                  <label style={{padding:"2px 8px",border:"1px solid #b8c8e8",borderRadius:4,background:"white",color:"#1e3a5f",cursor:subOptImgUploading===l2.id?"not-allowed":"pointer",fontSize:10,whiteSpace:"nowrap",display:"flex",alignItems:"center",gap:4}}>
+                                    {subOptImgUploading===l2.id?"⏳":"📷 画像"}
+                                    <input type="file" accept="image/*" style={{display:"none"}} disabled={subOptImgUploading===l2.id} onChange={e=>{if(e.target.files[0])handleUploadSubOptImage(l2,e.target.files[0]);e.target.value="";}}/>
+                                  </label>
+                                  <button onClick={()=>handleDeleteSubOpt(l2.id)} style={{padding:"2px 8px",border:"1px solid #f5c6cb",borderRadius:4,background:"#fff5f5",color:"#c0392b",cursor:"pointer",fontSize:10}}>削除</button>
+                                </div>
+                                {l3Opts.map(l3=>(
+                                  <div key={l3.id} style={{marginLeft:24,marginTop:4,display:"flex",alignItems:"center",gap:8,padding:"5px 10px",background:"#fafafa",borderRadius:6,border:"1px solid #e8e8e8"}}>
+                                    <div style={{width:40,height:30,borderRadius:4,overflow:"hidden",flexShrink:0,background:"#eee",display:"flex",alignItems:"center",justifyContent:"center"}}>
+                                      {l3.image_url?<img src={l3.image_url} style={{width:"100%",height:"100%",objectFit:"cover"}} onError={e=>e.currentTarget.style.display="none"}/>:<span style={{fontSize:13}}>📷</span>}
+                                    </div>
+                                    <div style={{flex:1,fontSize:11}}>
+                                      <span>{l3.label||l3.value}</span>
+                                      {l3.label&&l3.label!==l3.value&&<span style={{marginLeft:6,fontSize:10,color:"#5c6b7a"}}>[{l3.value}]</span>}
+                                      <span style={{marginLeft:8,fontSize:11,color:l3.price_delta>0?"#c65a00":l3.price_delta<0?"#1e7c3f":"#888"}}>{l3.price_delta>0?"+":""}{Math.round(l3.price_delta/10000)}万円</span>
+                                    </div>
+                                    <label style={{padding:"2px 8px",border:"1px solid #ddd",borderRadius:4,background:"white",color:"#555",cursor:subOptImgUploading===l3.id?"not-allowed":"pointer",fontSize:10,whiteSpace:"nowrap",display:"flex",alignItems:"center",gap:4}}>
+                                      {subOptImgUploading===l3.id?"⏳":"📷 画像"}
+                                      <input type="file" accept="image/*" style={{display:"none"}} disabled={subOptImgUploading===l3.id} onChange={e=>{if(e.target.files[0])handleUploadSubOptImage(l3,e.target.files[0]);e.target.value="";}}/>
+                                    </label>
+                                    <button onClick={()=>handleDeleteSubOpt(l3.id)} style={{padding:"2px 8px",border:"1px solid #f5c6cb",borderRadius:4,background:"#fff5f5",color:"#c0392b",cursor:"pointer",fontSize:10}}>削除</button>
+                                  </div>
+                                ))}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
+            {/* 追加フォーム */}
+            <div style={{background:"white",borderRadius:10,border:"2px dashed #c9b89a",padding:"20px 24px",marginTop:8}}>
+              <div style={{fontSize:13,fontWeight:700,color:"#3a3028",marginBottom:6}}>＋ サブオプションを追加</div>
+              <p style={{fontSize:11,color:"#8a7a6a",margin:"0 0 14px"}}>L2追加: 親値=メーカー名　L3追加: 親値=L2のvalue</p>
+              <div style={{display:"grid",gridTemplateColumns:isMobile?"1fr":"repeat(3,1fr)",gap:10,marginBottom:12}}>
+                {[["spec_field","カテゴリ"],["parent_value","親値"],["value","value（識別値）"],["label","label（表示名・省略可）"],["price_delta","price_delta（円）"],["sort_order","sort_order"]].map(([fk,fl])=>(
+                  <div key={fk}>
+                    <div style={{fontSize:11,color:"#6a5a4a",marginBottom:4}}>{fl}</div>
+                    {fk==="spec_field"?(
+                      <select value={subOptForm.spec_field} onChange={e=>setSubOptForm(f=>({...f,spec_field:e.target.value}))} style={{width:"100%",padding:"8px",border:"1px solid #d4cfc5",borderRadius:6,fontSize:12,background:"white"}}>
+                        <option value="">選択してください</option>
+                        {allFieldKeys.map(k=><option key={k} value={k}>{SLABELS[k]||k}</option>)}
+                      </select>
+                    ):(
+                      <input type={fk==="price_delta"||fk==="sort_order"?"number":"text"} value={subOptForm[fk]} onChange={e=>setSubOptForm(f=>({...f,[fk]:e.target.value}))} placeholder={fk==="parent_value"?"例: タカラスタンダード":fk==="value"?"例: レミュー":""} style={{width:"100%",padding:"8px",border:"1px solid #d4cfc5",borderRadius:6,fontSize:12,boxSizing:"border-box"}}/>
+                    )}
+                  </div>
+                ))}
+              </div>
+              <button onClick={handleAddSubOpt} disabled={subOptSaving||!subOptForm.spec_field||!subOptForm.parent_value||!subOptForm.value} style={{padding:"9px 24px",background:subOptSaving||!subOptForm.spec_field||!subOptForm.parent_value||!subOptForm.value?"#aaa":"#5a3a8a",color:"white",border:"none",borderRadius:7,fontSize:13,cursor:subOptSaving?"not-allowed":"pointer",fontWeight:700}}>
+                {subOptSaving?"追加中…":"追加する"}
+              </button>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* ── 売土地管理 ── */}
+      {view==="landAdmin"&&adminUnlocked&&<PropertyAdmin config={config} onBack={()=>setView("admin")}/>}
+
+      {/* ── 相場・地価 ── */}
+      {view==="market"&&adminUnlocked&&<MarketView onBack={()=>setView("admin")}/>}
     </div>
   );
 }
