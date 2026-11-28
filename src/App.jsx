@@ -45,6 +45,8 @@ const SPEC_OPTS = {
   insulationGrade: ["5","6","7"],
   quakeGrade:      ["1","2","3"],
   damper:          ["有","無"],
+  exteriorTheme:   ["カフェ","北欧","マリン","モダン","ジャパンディ","ヴィンテージ"],
+  interiorTheme:   ["カフェ","北欧","マリン","モダン","ジャパンディ","ヴィンテージ"],
 };
 
 const FEAT_CATEGORIES = [
@@ -60,14 +62,14 @@ const EMPTY_SPECS = {
   floorInsulation:"", wallInsulation:"", ceilingInsulation:"",
   outerWall:"", roof:"", sash:"", floorMaterial:"",
   ventilation:"", longLife:"", insulationGrade:"", quakeGrade:"",
-  solarKw:"", batteryKwh:"", damper:"",
+  solarKw:"", batteryKwh:"", damper:"", exteriorTheme:"", interiorTheme:"",
 };
 const DEFAULT_SPECS = {
   kitchen:"タカラスタンダード", bath:"タカラスタンダード", washroom:"タカラスタンダード", toilet:"TOTO",
   floorInsulation:"アクリア", wallInsulation:"アクリア", ceilingInsulation:"アクリア",
   outerWall:"窯業系サイディング", roof:"ガルバリウム鋼板", sash:"アルミ樹脂複合サッシ（ペアガラス）", floorMaterial:"コンビットリアージュ",
   ventilation:"3種", longLife:"", insulationGrade:"5", quakeGrade:"3",
-  solarKw:"", batteryKwh:"", damper:"",
+  solarKw:"", batteryKwh:"", damper:"", exteriorTheme:"カフェ", interiorTheme:"カフェ",
 };
 const EMPTY_CASE = {
   buildType:"注文住宅", style:"ナチュラル", layout:"3LDK", floors:"2階建て",
@@ -2376,10 +2378,11 @@ export default function App(){
   const [subOptForm,setSubOptForm]=useState({spec_field:"",parent_value:"",value:"",label:"",price_delta:"0",sort_order:"0"});
   const [subOptSaving,setSubOptSaving]=useState(false);
   const [subOptImgUploading,setSubOptImgUploading]=useState(null);
+  const [specImgUploading,setSpecImgUploading]=useState(null);
   useEffect(()=>{
     if(specPriceAdminOpen){
       const map={};
-      specPrices.forEach(p=>{map[`${p.spec_field}__${p.spec_value}`]={price:String(p.price),id:p.id,note:p.note||""};});
+      specPrices.forEach(p=>{map[`${p.spec_field}__${p.spec_value}`]={price:String(p.price),id:p.id,note:p.note||"",image_url:p.image_url||""};});
       setLocalPrices(map);
     }
   },[specPriceAdminOpen]);
@@ -2858,7 +2861,8 @@ export default function App(){
               sash:"サッシ",wallInsulation:"壁断熱",ceilingInsulation:"天井断熱",
               floorInsulation:"床断熱",insulationGrade:"断熱等級",ventilation:"換気システム",
               longLife:"長期優良住宅",floorMaterial:"床材",outerWall:"外壁",roof:"屋根",
-              damper:"制震ダンパー",
+              damper:"制震ダンパー",quakeGrade:"耐震等級",
+              exteriorTheme:"外観カラーバリエーション",interiorTheme:"内観カラーバリエーション",
             };
             const solarOpts=SOLAR_KW.map(v=>v+"kW");
             const batteryOpts=BATTERY_KWH.map(v=>v+"kWh");
@@ -2878,7 +2882,7 @@ export default function App(){
               try{
                 const item={spec_field:field,spec_value:val,price:Number(entry.price)||0,note:entry.note||"",...(entry.id?{id:entry.id}:{})};
                 const saved=await sbUpsertSpecPrice(config.url,config.key,item);
-                setLocalPrices(p=>({...p,[k]:{price:String(saved.price),id:saved.id,note:saved.note||""}}));
+                setLocalPrices(p=>({...p,[k]:{price:String(saved.price),id:saved.id,note:saved.note||"",image_url:saved.image_url||""}}));
                 setSpecPrices(prev=>{const next=prev.filter(p=>!(p.spec_field===field&&p.spec_value===val));return[...next,saved];});
               }catch(e){alert("保存失敗: "+e.message);}
               finally{setSpecPriceSaving(s=>({...s,[k]:false}));}
@@ -2899,6 +2903,27 @@ export default function App(){
               }catch(e){alert("追加失敗: "+e.message);}
               finally{setNewOptAdding(false);}
             }
+            async function handleUploadSpecImage(field,val,file){
+              const k=`${field}__${val}`;
+              setSpecImgUploading(k);
+              try{
+                const ext=file.name.split(".").pop()||"jpg";
+                const filename=`spec_${field}_${val}.${ext}`.replace(/[^\w.\-]/g,"_");
+                const upRes=await fetch(`${config.url}/storage/v1/object/case-images/theme-images/${filename}`,{
+                  method:"POST",
+                  headers:{"apikey":config.key,"Authorization":`Bearer ${config.key}`,"Content-Type":file.type,"x-upsert":"true"},
+                  body:file,
+                });
+                if(!upRes.ok){const t=await upRes.text();throw new Error(`アップロード失敗: ${t}`);}
+                const publicUrl=`${config.url}/storage/v1/object/public/case-images/theme-images/${filename}`;
+                const entry=localPrices[k]||{price:"0",note:""};
+                const item={spec_field:field,spec_value:val,price:Number(entry.price)||0,note:entry.note||"",image_url:publicUrl,...(entry.id?{id:entry.id}:{})};
+                const saved=await sbUpsertSpecPrice(config.url,config.key,item);
+                setLocalPrices(p=>({...p,[k]:{price:String(saved.price),id:saved.id,note:saved.note||"",image_url:saved.image_url||""}}));
+                setSpecPrices(prev=>{const next=prev.filter(p=>!(p.spec_field===field&&p.spec_value===val));return[...next,saved];});
+              }catch(e){alert("エラー: "+e.message);}
+              finally{setSpecImgUploading(null);}
+            }
             return(
               <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,.6)",display:"flex",alignItems:"flex-start",justifyContent:"center",zIndex:300,overflowY:"auto",padding:"40px 20px"}}>
                 <div style={{background:"white",borderRadius:12,width:"100%",maxWidth:860,padding:"28px 32px"}}>
@@ -2913,7 +2938,7 @@ export default function App(){
                       <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(260px,1fr))",gap:8}}>
                         {opts.map(opt=>{
                           const k=`${key}__${opt}`;
-                          const entry=localPrices[k]||{price:"",note:""};
+                          const entry=localPrices[k]||{price:"",note:"",image_url:""};
                           const isDbOnly=!SPEC_OPTS[key]?.includes(opt);
                           return(
                             <div key={opt} style={{background:"#faf8f5",border:`1px solid ${isDbOnly?"#f5c6cb":"#e0d8d0"}`,borderRadius:6,padding:"8px 12px"}}>
@@ -2922,6 +2947,15 @@ export default function App(){
                                 {isDbOnly&&entry.id&&(
                                   <button onClick={async()=>{if(!window.confirm(`「${opt}」を削除しますか？`))return;await sbDeleteSpecPrice(config.url,config.key,entry.id);setSpecPrices(prev=>prev.filter(p=>p.id!==entry.id));setLocalPrices(p=>{const n={...p};delete n[k];return n;});}} style={{padding:"2px 8px",border:"1px solid #f5c6cb",borderRadius:4,background:"#fff5f5",color:"#c0392b",cursor:"pointer",fontSize:10}}>削除</button>
                                 )}
+                              </div>
+                              <div style={{display:"flex",gap:8,alignItems:"center",marginBottom:entry.image_url?6:0}}>
+                                <div style={{width:44,height:32,borderRadius:4,overflow:"hidden",flexShrink:0,background:"#eee",display:"flex",alignItems:"center",justifyContent:"center"}}>
+                                  {entry.image_url?<img src={entry.image_url} style={{width:"100%",height:"100%",objectFit:"cover"}} onError={e=>e.currentTarget.style.display="none"}/>:<span style={{fontSize:14}}>📷</span>}
+                                </div>
+                                <label style={{padding:"3px 8px",border:"1px solid #d4cfc5",borderRadius:4,background:"white",color:"#5a4a3a",cursor:specImgUploading===k?"not-allowed":"pointer",fontSize:10,whiteSpace:"nowrap"}}>
+                                  {specImgUploading===k?"⏳":"画像を設定"}
+                                  <input type="file" accept="image/*" style={{display:"none"}} disabled={specImgUploading===k} onChange={e=>{if(e.target.files[0])handleUploadSpecImage(key,opt,e.target.files[0]);e.target.value="";}}/>
+                                </label>
                               </div>
                               <div style={{display:"flex",gap:6,alignItems:"center"}}>
                                 <input type="number" placeholder="0" value={entry.price} onChange={e=>setLocalPrices(p=>({...p,[k]:{...entry,price:e.target.value}}))} style={{width:110,padding:"5px 8px",border:"1px solid #d4cfc5",borderRadius:5,fontSize:12}} />
@@ -3222,6 +3256,23 @@ export default function App(){
                 <div style={{fontSize:12,fontWeight:700,color:"#5a4a3a",marginBottom:8,paddingBottom:5,borderBottom:"1px solid #f0ebe0"}}>内外装仕様</div>
                 <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10}}>
                   {[["outerWall","外壁"],["roof","屋根"],["sash","サッシ"],["floorMaterial","床"]].map(([k,l])=>(<div key={k}><Lbl>{l}</Lbl><SpecSelect value={formData.specs?.[k]||""} onChange={v=>setSpec(k,v)} opts={SPEC_OPTS[k]}/></div>))}
+                </div>
+              </div>
+              <div style={{marginBottom:14}}>
+                <div style={{fontSize:12,fontWeight:700,color:"#5a4a3a",marginBottom:8,paddingBottom:5,borderBottom:"1px solid #f0ebe0"}}>内装・外装カラーバリエーション（標準選択）</div>
+                <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10}}>
+                  {[["exteriorTheme","外観カラーバリエーション"],["interiorTheme","内観カラーバリエーション"]].map(([k,l])=>{
+                    const curImg=specPrices.find(p=>p.spec_field===k&&p.spec_value===(formData.specs?.[k]||""))?.image_url;
+                    return(
+                      <div key={k}>
+                        <Lbl>{l}</Lbl>
+                        <div style={{display:"flex",gap:8,alignItems:"center"}}>
+                          {curImg&&<div style={{width:40,height:30,borderRadius:4,overflow:"hidden",flexShrink:0,border:"1px solid #e0d8cc"}}><img src={curImg} style={{width:"100%",height:"100%",objectFit:"cover"}}/></div>}
+                          <SpecSelect value={formData.specs?.[k]||""} onChange={v=>setSpec(k,v)} opts={SPEC_OPTS[k]}/>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
               <div style={{marginBottom:14}}>
@@ -3758,6 +3809,8 @@ export default function App(){
           {key:"floorMaterial",label:"床材",q:"床材を選んでください"},
           {key:"outerWall",label:"外壁",q:"外壁材を選んでください"},
           {key:"roof",label:"屋根",q:"屋根材を選んでください"},
+          {key:"exteriorTheme",label:"外観カラーバリエーション",q:"外観のカラーバリエーションを選んでください"},
+          {key:"interiorTheme",label:"内観カラーバリエーション",q:"内観のカラーバリエーションを選んでください"},
           {key:"solarKw",label:"太陽光パネル",q:"太陽光パネルの容量を選んでください",opts:SOLAR_KW.map(v=>v+"kW")},
           {key:"batteryKwh",label:"蓄電池",q:"蓄電池の容量を選んでください",opts:BATTERY_KWH.map(v=>v+"kWh")},
           {key:"damper",label:"制震ダンパー",q:"制震ダンパーを設置しますか？"},
@@ -3923,7 +3976,7 @@ export default function App(){
         let stepQ=field.q;
         if(lv===0){
           const opts=getOpts(field.key);
-          cards=opts.map(opt=>({value:opt,label:opt,isSelected:currentVal===opt,isBase:(baseSpecs[field.key]||"")===opt,delta:getDelta(field.key,opt),rawDelta:false,imageUrl:(L1_IMGS[field.key]||{})[opt]||null}));
+          cards=opts.map(opt=>({value:opt,label:opt,isSelected:currentVal===opt,isBase:(baseSpecs[field.key]||"")===opt,delta:getDelta(field.key,opt),rawDelta:false,imageUrl:(L1_IMGS[field.key]||{})[opt]||specPrices.find(p=>p.spec_field===field.key&&p.spec_value===opt)?.image_url||null}));
         }else if(lv===1){
           stepQ=`「${currentVal}」のシリーズを選んでください`;
           const l2=subOptions.filter(o=>o.spec_field===field.key&&o.parent_value===currentVal).sort((a,b)=>a.sort_order-b.sort_order);
@@ -4065,7 +4118,7 @@ export default function App(){
       {/* ── サブオプション管理 ── */}
       {view==="subOptionAdmin"&&adminUnlocked&&(()=>{
         const isMobile=winW<640;
-        const SLABELS={kitchen:"キッチン",bath:"浴室",washroom:"洗面化粧台",toilet:"トイレ",sash:"サッシ",wallInsulation:"壁断熱",ceilingInsulation:"天井断熱",floorInsulation:"床断熱",insulationGrade:"断熱等級",ventilation:"換気システム",longLife:"長期優良住宅",floorMaterial:"床材",outerWall:"外壁",roof:"屋根",damper:"制震ダンパー"};
+        const SLABELS={kitchen:"キッチン",bath:"浴室",washroom:"洗面化粧台",toilet:"トイレ",sash:"サッシ",wallInsulation:"壁断熱",ceilingInsulation:"天井断熱",floorInsulation:"床断熱",insulationGrade:"断熱等級",ventilation:"換気システム",longLife:"長期優良住宅",floorMaterial:"床材",outerWall:"外壁",roof:"屋根",damper:"制震ダンパー",quakeGrade:"耐震等級",exteriorTheme:"外観カラーバリエーション",interiorTheme:"内観カラーバリエーション"};
         const allFieldKeys=Object.keys(SPEC_OPTS);
         function getL1Values(field){const fromOpts=SPEC_OPTS[field]||[];const fromDB=specPrices.filter(p=>p.spec_field===field).map(p=>p.spec_value);return[...new Set([...fromOpts,...fromDB])];}
         function getChildOpts(field,parentValue){return subOptions.filter(o=>o.spec_field===field&&o.parent_value===parentValue).sort((a,b)=>a.sort_order-b.sort_order);}
