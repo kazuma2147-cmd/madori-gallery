@@ -45,8 +45,9 @@ const SPEC_OPTS = {
   insulationGrade: ["5","6","7"],
   quakeGrade:      ["1","2","3"],
   damper:          ["有","無"],
-  exteriorTheme:   ["カフェ","北欧","マリン","モダン","ジャパンディ","ヴィンテージ"],
-  interiorTheme:   ["カフェ","北欧","マリン","モダン","ジャパンディ","ヴィンテージ"],
+  stair:           ["チェルード（ウッドワン）"],
+  handrailCap:     ["丸型手すり笠木（ウッドワン）"],
+  sashColor:       ["YKK APエピソードNEO"],
 };
 
 const FEAT_CATEGORIES = [
@@ -62,14 +63,15 @@ const EMPTY_SPECS = {
   floorInsulation:"", wallInsulation:"", ceilingInsulation:"",
   outerWall:"", roof:"", sash:"", floorMaterial:"",
   ventilation:"", longLife:"", insulationGrade:"", quakeGrade:"",
-  solarKw:"", batteryKwh:"", damper:"", exteriorTheme:"", interiorTheme:"",
+  solarKw:"", batteryKwh:"", damper:"", stair:"", handrailCap:"", sashColor:"",
 };
 const DEFAULT_SPECS = {
   kitchen:"タカラスタンダード", bath:"タカラスタンダード", washroom:"タカラスタンダード", toilet:"TOTO",
   floorInsulation:"アクリア", wallInsulation:"アクリア", ceilingInsulation:"アクリア",
   outerWall:"窯業系サイディング", roof:"ガルバリウム鋼板", sash:"アルミ樹脂複合サッシ（ペアガラス）", floorMaterial:"コンビットリアージュ",
   ventilation:"3種", longLife:"", insulationGrade:"5", quakeGrade:"3",
-  solarKw:"", batteryKwh:"", damper:"", exteriorTheme:"カフェ", interiorTheme:"カフェ",
+  solarKw:"", batteryKwh:"", damper:"",
+  stair:"チェルード（ウッドワン）", handrailCap:"丸型手すり笠木（ウッドワン）", sashColor:"YKK APエピソードNEO",
 };
 const EMPTY_CASE = {
   buildType:"注文住宅", style:"ナチュラル", layout:"3LDK", floors:"2階建て",
@@ -2862,7 +2864,7 @@ export default function App(){
               floorInsulation:"床断熱",insulationGrade:"断熱等級",ventilation:"換気システム",
               longLife:"長期優良住宅",floorMaterial:"床材",outerWall:"外壁",roof:"屋根",
               damper:"制震ダンパー",quakeGrade:"耐震等級",
-              exteriorTheme:"外観カラーバリエーション",interiorTheme:"内観カラーバリエーション",
+              stair:"階段",handrailCap:"手すり笠木",sashColor:"窓枠色",
             };
             const solarOpts=SOLAR_KW.map(v=>v+"kW");
             const batteryOpts=BATTERY_KWH.map(v=>v+"kWh");
@@ -3259,21 +3261,11 @@ export default function App(){
                 </div>
               </div>
               <div style={{marginBottom:14}}>
-                <div style={{fontSize:12,fontWeight:700,color:"#5a4a3a",marginBottom:8,paddingBottom:5,borderBottom:"1px solid #f0ebe0"}}>内装・外装カラーバリエーション（標準選択）</div>
-                <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10}}>
-                  {[["exteriorTheme","外観カラーバリエーション"],["interiorTheme","内観カラーバリエーション"]].map(([k,l])=>{
-                    const curImg=specPrices.find(p=>p.spec_field===k&&p.spec_value===(formData.specs?.[k]||""))?.image_url;
-                    return(
-                      <div key={k}>
-                        <Lbl>{l}</Lbl>
-                        <div style={{display:"flex",gap:8,alignItems:"center"}}>
-                          {curImg&&<div style={{width:40,height:30,borderRadius:4,overflow:"hidden",flexShrink:0,border:"1px solid #e0d8cc"}}><img src={curImg} style={{width:"100%",height:"100%",objectFit:"cover"}}/></div>}
-                          <SpecSelect value={formData.specs?.[k]||""} onChange={v=>setSpec(k,v)} opts={SPEC_OPTS[k]}/>
-                        </div>
-                      </div>
-                    );
-                  })}
+                <div style={{fontSize:12,fontWeight:700,color:"#5a4a3a",marginBottom:8,paddingBottom:5,borderBottom:"1px solid #f0ebe0"}}>階段・造作金物・窓枠色</div>
+                <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:10}}>
+                  {[["stair","階段"],["handrailCap","手すり笠木"],["sashColor","窓枠色"]].map(([k,l])=>(<div key={k}><Lbl>{l}</Lbl><SpecSelect value={formData.specs?.[k]||""} onChange={v=>setSpec(k,v)} opts={SPEC_OPTS[k]}/></div>))}
                 </div>
+                <div style={{fontSize:11,color:"#a89a8a",marginTop:6}}>※ カフェ/北欧/マリン/モダン/ジャパンディ/ヴィンテージの色バリエーションは、サブオプション管理からお客様の仕様選択ウィザードで選べます</div>
               </div>
               <div style={{marginBottom:14}}>
                 <div style={{fontSize:12,fontWeight:700,color:"#5a4a3a",marginBottom:8,paddingBottom:5,borderBottom:"1px solid #f0ebe0"}}>性能・仕様</div>
@@ -3807,10 +3799,11 @@ export default function App(){
           {key:"ventilation",label:"換気システム",q:"換気システムを選んでください"},
           {key:"longLife",label:"長期優良住宅",q:"長期優良住宅認定を取得しますか？"},
           {key:"floorMaterial",label:"床材",q:"床材を選んでください"},
+          {key:"stair",label:"階段",q:"階段を選んでください"},
+          {key:"handrailCap",label:"手すり笠木",q:"手すり笠木を選んでください"},
           {key:"outerWall",label:"外壁",q:"外壁材を選んでください"},
           {key:"roof",label:"屋根",q:"屋根材を選んでください"},
-          {key:"exteriorTheme",label:"外観カラーバリエーション",q:"外観のカラーバリエーションを選んでください"},
-          {key:"interiorTheme",label:"内観カラーバリエーション",q:"内観のカラーバリエーションを選んでください"},
+          {key:"sashColor",label:"窓枠色",q:"窓枠の色を選んでください"},
           {key:"solarKw",label:"太陽光パネル",q:"太陽光パネルの容量を選んでください",opts:SOLAR_KW.map(v=>v+"kW")},
           {key:"batteryKwh",label:"蓄電池",q:"蓄電池の容量を選んでください",opts:BATTERY_KWH.map(v=>v+"kWh")},
           {key:"damper",label:"制震ダンパー",q:"制震ダンパーを設置しますか？"},
@@ -4118,7 +4111,7 @@ export default function App(){
       {/* ── サブオプション管理 ── */}
       {view==="subOptionAdmin"&&adminUnlocked&&(()=>{
         const isMobile=winW<640;
-        const SLABELS={kitchen:"キッチン",bath:"浴室",washroom:"洗面化粧台",toilet:"トイレ",sash:"サッシ",wallInsulation:"壁断熱",ceilingInsulation:"天井断熱",floorInsulation:"床断熱",insulationGrade:"断熱等級",ventilation:"換気システム",longLife:"長期優良住宅",floorMaterial:"床材",outerWall:"外壁",roof:"屋根",damper:"制震ダンパー",quakeGrade:"耐震等級",exteriorTheme:"外観カラーバリエーション",interiorTheme:"内観カラーバリエーション"};
+        const SLABELS={kitchen:"キッチン",bath:"浴室",washroom:"洗面化粧台",toilet:"トイレ",sash:"サッシ",wallInsulation:"壁断熱",ceilingInsulation:"天井断熱",floorInsulation:"床断熱",insulationGrade:"断熱等級",ventilation:"換気システム",longLife:"長期優良住宅",floorMaterial:"床材",outerWall:"外壁",roof:"屋根",damper:"制震ダンパー",quakeGrade:"耐震等級",stair:"階段",handrailCap:"手すり笠木",sashColor:"窓枠色"};
         const allFieldKeys=Object.keys(SPEC_OPTS);
         function getL1Values(field){const fromOpts=SPEC_OPTS[field]||[];const fromDB=specPrices.filter(p=>p.spec_field===field).map(p=>p.spec_value);return[...new Set([...fromOpts,...fromDB])];}
         function getChildOpts(field,parentValue){return subOptions.filter(o=>o.spec_field===field&&o.parent_value===parentValue).sort((a,b)=>a.sort_order-b.sort_order);}
