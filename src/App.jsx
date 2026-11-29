@@ -3787,11 +3787,7 @@ export default function App(){
         const SERIF="'Noto Serif JP',Georgia,'Times New Roman',serif";
 
         const ALL_FIELDS=[
-          {key:"kitchen",label:"キッチン",q:"キッチンメーカーを選んでください"},
-          {key:"bath",label:"浴室",q:"浴室（ユニットバス）を選んでください"},
-          {key:"washroom",label:"洗面化粧台",q:"洗面化粧台を選んでください"},
-          {key:"toilet",label:"トイレ",q:"トイレを選んでください"},
-          {key:"sash",label:"サッシ",q:"サッシを選んでください"},
+          {key:"damper",label:"制震ダンパー",q:"制震ダンパーを設置しますか？"},
           {key:"wallInsulation",label:"壁断熱材",q:"壁の断熱材を選んでください"},
           {key:"ceilingInsulation",label:"天井断熱材",q:"天井の断熱材を選んでください"},
           {key:"floorInsulation",label:"床断熱材",q:"床の断熱材を選んでください"},
@@ -3806,7 +3802,10 @@ export default function App(){
           {key:"sashColor",label:"窓枠色",q:"窓枠の色を選んでください"},
           {key:"solarKw",label:"太陽光パネル",q:"太陽光パネルの容量を選んでください",opts:SOLAR_KW.map(v=>v+"kW")},
           {key:"batteryKwh",label:"蓄電池",q:"蓄電池の容量を選んでください",opts:BATTERY_KWH.map(v=>v+"kWh")},
-          {key:"damper",label:"制震ダンパー",q:"制震ダンパーを設置しますか？"},
+          {key:"kitchen",label:"キッチン",q:"キッチンメーカーを選んでください"},
+          {key:"bath",label:"浴室",q:"浴室（ユニットバス）を選んでください"},
+          {key:"washroom",label:"洗面化粧台",q:"洗面化粧台を選んでください"},
+          {key:"toilet",label:"トイレ",q:"トイレを選んでください"},
         ];
 
         const baseSpecs=c.specs||{};
