@@ -48,6 +48,13 @@ const SPEC_OPTS = {
   stair:           ["チェルード（ウッドワン）"],
   handrailCap:     ["丸型手すり笠木（ウッドワン）"],
   sashColor:       ["YKK APエピソードNEO"],
+  eaveGutter:      ["軒天材NBL／雨樋セキスイ"],
+  entranceDoor:    ["YKK AP ヴェナートD30"],
+  porchTile:       ["LIXIL グレイスランド"],
+  interiorDoor:    ["ウッドワン ドレタス"],
+  trim:            ["ウッドワン 造作材"],
+  wallpaper:       ["トキワ"],
+  washroomFloor:   ["ウッドワン コンビットリアージュ石目柄"],
 };
 
 const FEAT_CATEGORIES = [
@@ -64,6 +71,7 @@ const EMPTY_SPECS = {
   outerWall:"", roof:"", sash:"", floorMaterial:"",
   ventilation:"", longLife:"", insulationGrade:"", quakeGrade:"",
   solarKw:"", batteryKwh:"", damper:"", stair:"", handrailCap:"", sashColor:"",
+  eaveGutter:"", entranceDoor:"", porchTile:"", interiorDoor:"", trim:"", wallpaper:"", washroomFloor:"",
 };
 const DEFAULT_SPECS = {
   kitchen:"タカラスタンダード", bath:"タカラスタンダード", washroom:"タカラスタンダード", toilet:"TOTO",
@@ -72,6 +80,8 @@ const DEFAULT_SPECS = {
   ventilation:"3種", longLife:"", insulationGrade:"5", quakeGrade:"3",
   solarKw:"", batteryKwh:"", damper:"",
   stair:"チェルード（ウッドワン）", handrailCap:"丸型手すり笠木（ウッドワン）", sashColor:"YKK APエピソードNEO",
+  eaveGutter:"軒天材NBL／雨樋セキスイ", entranceDoor:"YKK AP ヴェナートD30", porchTile:"LIXIL グレイスランド",
+  interiorDoor:"ウッドワン ドレタス", trim:"ウッドワン 造作材", wallpaper:"トキワ", washroomFloor:"ウッドワン コンビットリアージュ石目柄",
 };
 const EMPTY_CASE = {
   buildType:"注文住宅", style:"ナチュラル", layout:"3LDK", floors:"2階建て",
@@ -2865,6 +2875,8 @@ export default function App(){
               longLife:"長期優良住宅",floorMaterial:"床材",outerWall:"外壁",roof:"屋根",
               damper:"制震ダンパー",quakeGrade:"耐震等級",
               stair:"階段",handrailCap:"手すり笠木",sashColor:"窓枠色",
+              eaveGutter:"軒天材・雨樋",entranceDoor:"玄関ドア",porchTile:"ポーチタイル",
+              interiorDoor:"内装ドア",trim:"造作材",wallpaper:"壁紙",washroomFloor:"洗面脱衣室床・トイレ床",
             };
             const solarOpts=SOLAR_KW.map(v=>v+"kW");
             const batteryOpts=BATTERY_KWH.map(v=>v+"kWh");
@@ -3266,6 +3278,19 @@ export default function App(){
                   {[["stair","階段"],["handrailCap","手すり笠木"],["sashColor","窓枠色"]].map(([k,l])=>(<div key={k}><Lbl>{l}</Lbl><SpecSelect value={formData.specs?.[k]||""} onChange={v=>setSpec(k,v)} opts={SPEC_OPTS[k]}/></div>))}
                 </div>
                 <div style={{fontSize:11,color:"#a89a8a",marginTop:6}}>※ カフェ/北欧/マリン/モダン/ジャパンディ/ヴィンテージの色バリエーションは、サブオプション管理からお客様の仕様選択ウィザードで選べます</div>
+              </div>
+              <div style={{marginBottom:14}}>
+                <div style={{fontSize:12,fontWeight:700,color:"#5a4a3a",marginBottom:8,paddingBottom:5,borderBottom:"1px solid #f0ebe0"}}>外観ディテール（軒天・玄関ドア・ポーチタイル）</div>
+                <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:10}}>
+                  {[["eaveGutter","軒天材・雨樋"],["entranceDoor","玄関ドア"],["porchTile","ポーチタイル"]].map(([k,l])=>(<div key={k}><Lbl>{l}</Lbl><SpecSelect value={formData.specs?.[k]||""} onChange={v=>setSpec(k,v)} opts={SPEC_OPTS[k]}/></div>))}
+                </div>
+              </div>
+              <div style={{marginBottom:14}}>
+                <div style={{fontSize:12,fontWeight:700,color:"#5a4a3a",marginBottom:8,paddingBottom:5,borderBottom:"1px solid #f0ebe0"}}>内観ディテール（内装ドア・造作材・壁紙・洗面床）</div>
+                <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10}}>
+                  {[["interiorDoor","内装ドア"],["trim","造作材"],["wallpaper","壁紙"],["washroomFloor","洗面脱衣室床・トイレ床"]].map(([k,l])=>(<div key={k}><Lbl>{l}</Lbl><SpecSelect value={formData.specs?.[k]||""} onChange={v=>setSpec(k,v)} opts={SPEC_OPTS[k]}/></div>))}
+                </div>
+                <div style={{fontSize:11,color:"#a89a8a",marginTop:6}}>※ こちらもカフェ/北欧/マリン/モダン/ジャパンディ/ヴィンテージの色バリエーションをサブオプション管理から設定できます</div>
               </div>
               <div style={{marginBottom:14}}>
                 <div style={{fontSize:12,fontWeight:700,color:"#5a4a3a",marginBottom:8,paddingBottom:5,borderBottom:"1px solid #f0ebe0"}}>性能・仕様</div>
@@ -3806,6 +3831,13 @@ export default function App(){
           {key:"bath",label:"浴室",q:"浴室（ユニットバス）を選んでください"},
           {key:"washroom",label:"洗面化粧台",q:"洗面化粧台を選んでください"},
           {key:"toilet",label:"トイレ",q:"トイレを選んでください"},
+          {key:"eaveGutter",label:"軒天材・雨樋",q:"軒天材・雨樋の色を選んでください"},
+          {key:"entranceDoor",label:"玄関ドア",q:"玄関ドアを選んでください"},
+          {key:"porchTile",label:"ポーチタイル",q:"ポーチタイルを選んでください"},
+          {key:"interiorDoor",label:"内装ドア",q:"内装ドアを選んでください"},
+          {key:"trim",label:"造作材",q:"造作材（窓台・巾木・キッチン笠木等）の色を選んでください"},
+          {key:"wallpaper",label:"壁紙",q:"壁紙を選んでください"},
+          {key:"washroomFloor",label:"洗面脱衣室床・トイレ床",q:"洗面脱衣室・トイレの床を選んでください"},
         ];
 
         const baseSpecs=c.specs||{};
@@ -4029,7 +4061,7 @@ export default function App(){
                 {cards.map(card=>{
                   const df=fmtD(card.rawDelta?card.delta:card.delta);
                   const imgH=isMobile?120:150;
-                  const emoji=field.key==="kitchen"?"🍳":field.key==="bath"?"🛁":field.key==="washroom"?"🪥":field.key==="toilet"?"🚽":field.key==="sash"?"🪟":field.key==="floorMaterial"?"🪵":field.key==="outerWall"?"🧱":field.key==="roof"?"🏠":field.key==="solarKw"?"☀️":field.key==="batteryKwh"?"🔋":field.key==="damper"?"⚡":lv===1?"📦":lv===2?"📐":"⚙️";
+                  const emoji=field.key==="kitchen"?"🍳":field.key==="bath"?"🛁":field.key==="washroom"?"🪥":field.key==="toilet"?"🚽":field.key==="sash"?"🪟":field.key==="floorMaterial"?"🪵":field.key==="outerWall"?"🧱":field.key==="roof"?"🏠":field.key==="solarKw"?"☀️":field.key==="batteryKwh"?"🔋":field.key==="damper"?"⚡":field.key==="eaveGutter"?"☔":field.key==="entranceDoor"?"🚪":field.key==="porchTile"?"🔲":field.key==="interiorDoor"?"🚪":field.key==="trim"?"📏":field.key==="wallpaper"?"🖼️":field.key==="washroomFloor"?"🚿":lv===1?"📦":lv===2?"📐":"⚙️";
                   return(
                     <div key={card.value} onClick={()=>selectCard(card.value)} style={{borderRadius:14,overflow:"hidden",border:`3px solid ${card.isSelected?V.accent:"transparent"}`,boxShadow:card.isSelected?"0 0 0 1px "+V.accent+",0 4px 20px rgba(42,95,168,.18)":"0 2px 8px rgba(0,0,0,.08)",cursor:"pointer",background:V.card,transition:"box-shadow .15s,border-color .15s",position:"relative"}}>
                       {/* 画像 or カラーブロック */}
@@ -4110,7 +4142,7 @@ export default function App(){
       {/* ── サブオプション管理 ── */}
       {view==="subOptionAdmin"&&adminUnlocked&&(()=>{
         const isMobile=winW<640;
-        const SLABELS={kitchen:"キッチン",bath:"浴室",washroom:"洗面化粧台",toilet:"トイレ",sash:"サッシ",wallInsulation:"壁断熱",ceilingInsulation:"天井断熱",floorInsulation:"床断熱",insulationGrade:"断熱等級",ventilation:"換気システム",longLife:"長期優良住宅",floorMaterial:"床材",outerWall:"外壁",roof:"屋根",damper:"制震ダンパー",quakeGrade:"耐震等級",stair:"階段",handrailCap:"手すり笠木",sashColor:"窓枠色"};
+        const SLABELS={kitchen:"キッチン",bath:"浴室",washroom:"洗面化粧台",toilet:"トイレ",sash:"サッシ",wallInsulation:"壁断熱",ceilingInsulation:"天井断熱",floorInsulation:"床断熱",insulationGrade:"断熱等級",ventilation:"換気システム",longLife:"長期優良住宅",floorMaterial:"床材",outerWall:"外壁",roof:"屋根",damper:"制震ダンパー",quakeGrade:"耐震等級",stair:"階段",handrailCap:"手すり笠木",sashColor:"窓枠色",eaveGutter:"軒天材・雨樋",entranceDoor:"玄関ドア",porchTile:"ポーチタイル",interiorDoor:"内装ドア",trim:"造作材",wallpaper:"壁紙",washroomFloor:"洗面脱衣室床・トイレ床"};
         const allFieldKeys=Object.keys(SPEC_OPTS);
         function getL1Values(field){const fromOpts=SPEC_OPTS[field]||[];const fromDB=specPrices.filter(p=>p.spec_field===field).map(p=>p.spec_value);return[...new Set([...fromOpts,...fromDB])];}
         function getChildOpts(field,parentValue){return subOptions.filter(o=>o.spec_field===field&&o.parent_value===parentValue).sort((a,b)=>a.sort_order-b.sort_order);}
