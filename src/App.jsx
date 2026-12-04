@@ -127,6 +127,28 @@ function allOptsWithMeta(field,specPrices,baseOverride){
   }).sort((a,b)=>a.sort-b.sort||a.value.localeCompare(b.value));
 }
 
+// 事例編集フォーム「🔧設備仕様」のセクション見出し（組み込みの初期順）。
+// 表示順・表示/非表示は管理画面（spec_section_config）で上書きできる。太陽光/蓄電池/制震と追加カテゴリは特殊セクション。
+const BUILTIN_SECTIONS=[
+  {key:"kitchenWater",title:"キッチン・水回り",cols:"1fr 1fr",fields:[["kitchen","キッチン"],["bath","浴室"],["washroom","洗面化粧台"],["toilet","トイレ"]]},
+  {key:"insulation",title:"断熱仕様",cols:"1fr 1fr 1fr",fields:[["floorInsulation","床断熱"],["wallInsulation","壁断熱"],["ceilingInsulation","天井断熱材"]]},
+  {key:"extInt",title:"内外装仕様",cols:"1fr 1fr",fields:[["outerWall","外壁"],["roof","屋根"],["sash","サッシ"],["floorMaterial","床"]]},
+  {key:"stairHardware",title:"階段・造作金物・窓枠色",cols:"1fr 1fr 1fr",fields:[["stair","階段"],["handrailCap","手すり笠木"],["sashColor","窓枠色"]],note:"※ カフェ/北欧/マリン/モダン/ジャパンディ/ヴィンテージの色バリエーションは、サブオプション管理からお客様の仕様選択ウィザードで選べます"},
+  {key:"extDetail",title:"外観ディテール（軒天・玄関ドア・ポーチタイル）",cols:"1fr 1fr 1fr",fields:[["eaveGutter","軒天材・雨樋"],["entranceDoor","玄関ドア"],["porchTile","ポーチタイル"]]},
+  {key:"intDetail",title:"内観ディテール（内装ドア・造作材・壁紙・洗面床）",cols:"1fr 1fr",fields:[["interiorDoor","内装ドア"],["trim","造作材"],["wallpaper","壁紙"],["washroomFloor","洗面脱衣室床・トイレ床"]],note:"※ こちらもカフェ/北欧/マリン/モダン/ジャパンディ/ヴィンテージの色バリエーションをサブオプション管理から設定できます"},
+  {key:"performance",title:"性能・仕様",cols:"1fr 1fr",fields:[["ventilation","換気システム"],["longLife","長期優良住宅"],["insulationGrade","断熱等級"],["quakeGrade","耐震等級"]]},
+  {key:"customFields",title:"追加カテゴリ（管理画面で追加した項目）",dynamic:true},
+  {key:"solarBattery",title:"太陽光・蓄電池・制震",special:true},
+];
+function mergedSectionDefs(sectionConfigs){
+  const byKey={};
+  BUILTIN_SECTIONS.forEach((s,i)=>{byKey[s.key]={...s,sort_order:i*10,enabled:true};});
+  (sectionConfigs||[]).forEach(c=>{
+    if(byKey[c.section_key])byKey[c.section_key]={...byKey[c.section_key],sort_order:c.sort_order,enabled:c.enabled!==false,_configId:c.id};
+  });
+  return Object.values(byKey).sort((a,b)=>a.sort_order-b.sort_order);
+}
+
 const FEAT_CATEGORIES = [
   { label:"① 家事・生活動線", items:["回遊動線","家事ラク動線","洗濯完結動線","玄関直通洗面"] },
   { label:"② 収納",           items:["パントリー","ファミリークローゼット","ウォークインクローゼット","シューズクローゼット","階段下収納","大容量収納","収納率高め"] },
@@ -223,6 +245,9 @@ async function sbDeleteSubOption(url,key,id){await fetch(`${url}/rest/v1/spec_su
 async function sbGetFieldConfig(url,key){const r=await fetch(`${url}/rest/v1/spec_field_config?select=*&order=sort_order.asc,id.asc`,{headers:sbHeaders(key)});if(!r.ok)return[];try{return await r.json();}catch{return[];}}
 async function sbUpsertFieldConfig(url,key,item){const{id,...data}=item;if(id){const r=await fetch(`${url}/rest/v1/spec_field_config?id=eq.${id}`,{method:"PATCH",headers:sbHeaders(key),body:JSON.stringify(data)});if(!r.ok)throw new Error("更新失敗");return(await r.json())[0];}else{const r=await fetch(`${url}/rest/v1/spec_field_config`,{method:"POST",headers:sbHeaders(key),body:JSON.stringify(data)});if(!r.ok)throw new Error("追加失敗");return(await r.json())[0];}}
 async function sbDeleteFieldConfig(url,key,id){await fetch(`${url}/rest/v1/spec_field_config?id=eq.${id}`,{method:"DELETE",headers:sbHeaders(key,{"Prefer":"return=minimal"})});}
+// ── 事例編集フォームのセクション見出し 表示順・表示/非表示 設定 ───────
+async function sbGetSectionConfig(url,key){const r=await fetch(`${url}/rest/v1/spec_section_config?select=*&order=sort_order.asc,id.asc`,{headers:sbHeaders(key)});if(!r.ok)return[];try{return await r.json();}catch{return[];}}
+async function sbUpsertSectionConfig(url,key,item){const{id,...data}=item;if(id){const r=await fetch(`${url}/rest/v1/spec_section_config?id=eq.${id}`,{method:"PATCH",headers:sbHeaders(key),body:JSON.stringify(data)});if(!r.ok)throw new Error("更新失敗");return(await r.json())[0];}else{const r=await fetch(`${url}/rest/v1/spec_section_config`,{method:"POST",headers:sbHeaders(key),body:JSON.stringify(data)});if(!r.ok)throw new Error("追加失敗");return(await r.json())[0];}}
 // 画像ドラッグ&ドロップ用の共通ハンドラ（クリックでのファイル選択と併用可）
 function dropZoneHandlers(onFile){
   return{
@@ -2481,6 +2506,7 @@ export default function App(){
   const [fieldConfigs,setFieldConfigs]=useState([]);
   const [fieldConfigForm,setFieldConfigForm]=useState({field_key:"",label:"",question:""});
   const [fieldConfigSaving,setFieldConfigSaving]=useState(false);
+  const [sectionConfigs,setSectionConfigs]=useState([]);
   useEffect(()=>{
     if(specPriceAdminOpen){
       const map={};
@@ -2550,6 +2576,11 @@ export default function App(){
   useEffect(()=>{
     if(config?.url&&config?.key){
       sbGetFieldConfig(config.url,config.key).then(setFieldConfigs).catch(()=>{});
+    }
+  },[config]);
+  useEffect(()=>{
+    if(config?.url&&config?.key){
+      sbGetSectionConfig(config.url,config.key).then(setSectionConfigs).catch(()=>{});
     }
   },[config]);
 
@@ -3367,88 +3398,59 @@ export default function App(){
               ))}
             </Sec>
 
-            {/* 設備仕様 */}
+            {/* 設備仕様（セクション順は管理画面「項目の並び順・表示設定」で変更可） */}
             <Sec title="🔧 設備仕様">
-              <div style={{marginBottom:14}}>
-                <div style={{fontSize:12,fontWeight:700,color:"#5a4a3a",marginBottom:8,paddingBottom:5,borderBottom:"1px solid #f0ebe0"}}>キッチン・水回り</div>
-                <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10}}>
-                  {[["kitchen","キッチン"],["bath","浴室"],["washroom","洗面化粧台"],["toilet","トイレ"]].map(([k,l])=>(<div key={k}><Lbl>{l}</Lbl><SpecSelect value={formData.specs?.[k]||""} onChange={v=>setSpec(k,v)} opts={effectiveOpts(k,specPrices)}/></div>))}
-                </div>
-              </div>
-              <div style={{marginBottom:14}}>
-                <div style={{fontSize:12,fontWeight:700,color:"#5a4a3a",marginBottom:8,paddingBottom:5,borderBottom:"1px solid #f0ebe0"}}>断熱仕様</div>
-                <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:10}}>
-                  {[["floorInsulation","床断熱"],["wallInsulation","壁断熱"],["ceilingInsulation","天井断熱材"]].map(([k,l])=>(<div key={k}><Lbl>{l}</Lbl><SpecSelect value={formData.specs?.[k]||""} onChange={v=>setSpec(k,v)} opts={effectiveOpts(k,specPrices)}/></div>))}
-                </div>
-              </div>
-              <div style={{marginBottom:14}}>
-                <div style={{fontSize:12,fontWeight:700,color:"#5a4a3a",marginBottom:8,paddingBottom:5,borderBottom:"1px solid #f0ebe0"}}>内外装仕様</div>
-                <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10}}>
-                  {[["outerWall","外壁"],["roof","屋根"],["sash","サッシ"],["floorMaterial","床"]].map(([k,l])=>(<div key={k}><Lbl>{l}</Lbl><SpecSelect value={formData.specs?.[k]||""} onChange={v=>setSpec(k,v)} opts={effectiveOpts(k,specPrices)}/></div>))}
-                </div>
-              </div>
-              <div style={{marginBottom:14}}>
-                <div style={{fontSize:12,fontWeight:700,color:"#5a4a3a",marginBottom:8,paddingBottom:5,borderBottom:"1px solid #f0ebe0"}}>階段・造作金物・窓枠色</div>
-                <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:10}}>
-                  {[["stair","階段"],["handrailCap","手すり笠木"],["sashColor","窓枠色"]].map(([k,l])=>(<div key={k}><Lbl>{l}</Lbl><SpecSelect value={formData.specs?.[k]||""} onChange={v=>setSpec(k,v)} opts={effectiveOpts(k,specPrices)}/></div>))}
-                </div>
-                <div style={{fontSize:11,color:"#a89a8a",marginTop:6}}>※ カフェ/北欧/マリン/モダン/ジャパンディ/ヴィンテージの色バリエーションは、サブオプション管理からお客様の仕様選択ウィザードで選べます</div>
-              </div>
-              <div style={{marginBottom:14}}>
-                <div style={{fontSize:12,fontWeight:700,color:"#5a4a3a",marginBottom:8,paddingBottom:5,borderBottom:"1px solid #f0ebe0"}}>外観ディテール（軒天・玄関ドア・ポーチタイル）</div>
-                <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:10}}>
-                  {[["eaveGutter","軒天材・雨樋"],["entranceDoor","玄関ドア"],["porchTile","ポーチタイル"]].map(([k,l])=>(<div key={k}><Lbl>{l}</Lbl><SpecSelect value={formData.specs?.[k]||""} onChange={v=>setSpec(k,v)} opts={effectiveOpts(k,specPrices)}/></div>))}
-                </div>
-              </div>
-              <div style={{marginBottom:14}}>
-                <div style={{fontSize:12,fontWeight:700,color:"#5a4a3a",marginBottom:8,paddingBottom:5,borderBottom:"1px solid #f0ebe0"}}>内観ディテール（内装ドア・造作材・壁紙・洗面床）</div>
-                <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10}}>
-                  {[["interiorDoor","内装ドア"],["trim","造作材"],["wallpaper","壁紙"],["washroomFloor","洗面脱衣室床・トイレ床"]].map(([k,l])=>(<div key={k}><Lbl>{l}</Lbl><SpecSelect value={formData.specs?.[k]||""} onChange={v=>setSpec(k,v)} opts={effectiveOpts(k,specPrices)}/></div>))}
-                </div>
-                <div style={{fontSize:11,color:"#a89a8a",marginTop:6}}>※ こちらもカフェ/北欧/マリン/モダン/ジャパンディ/ヴィンテージの色バリエーションをサブオプション管理から設定できます</div>
-              </div>
-              <div style={{marginBottom:14}}>
-                <div style={{fontSize:12,fontWeight:700,color:"#5a4a3a",marginBottom:8,paddingBottom:5,borderBottom:"1px solid #f0ebe0"}}>性能・仕様</div>
-                <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10}}>
-                  {[["ventilation","換気システム"],["longLife","長期優良住宅"],["insulationGrade","断熱等級"],["quakeGrade","耐震等級"]].map(([k,l])=>(<div key={k}><Lbl>{l}</Lbl><SpecSelect value={formData.specs?.[k]||""} onChange={v=>setSpec(k,v)} opts={effectiveOpts(k,specPrices)}/></div>))}
-                </div>
-              </div>
-              {(()=>{
-                const knownKeys=["kitchen","bath","washroom","toilet","floorInsulation","wallInsulation","ceilingInsulation","outerWall","roof","sash","floorMaterial","stair","handrailCap","sashColor","eaveGutter","entranceDoor","porchTile","interiorDoor","trim","wallpaper","washroomFloor","ventilation","longLife","insulationGrade","quakeGrade","solarKw","batteryKwh","damper"];
-                const customFields=mergedFieldDefs(fieldConfigs).filter(f=>f.is_custom&&!knownKeys.includes(f.key));
-                if(customFields.length===0)return null;
-                return(
-                  <div style={{marginBottom:14}}>
-                    <div style={{fontSize:12,fontWeight:700,color:"#5a4a3a",marginBottom:8,paddingBottom:5,borderBottom:"1px solid #f0ebe0"}}>追加カテゴリ（管理画面で追加した項目）</div>
-                    <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10}}>
-                      {customFields.map(f=>(<div key={f.key}><Lbl>{f.label}</Lbl><SpecSelect value={formData.specs?.[f.key]||""} onChange={v=>setSpec(f.key,v)} opts={effectiveOpts(f.key,specPrices)}/></div>))}
+              {mergedSectionDefs(sectionConfigs).filter(s=>s.enabled!==false).map(s=>{
+                if(s.key==="customFields"){
+                  const knownKeys=["kitchen","bath","washroom","toilet","floorInsulation","wallInsulation","ceilingInsulation","outerWall","roof","sash","floorMaterial","stair","handrailCap","sashColor","eaveGutter","entranceDoor","porchTile","interiorDoor","trim","wallpaper","washroomFloor","ventilation","longLife","insulationGrade","quakeGrade","solarKw","batteryKwh","damper"];
+                  const customFields=mergedFieldDefs(fieldConfigs).filter(f=>f.is_custom&&!knownKeys.includes(f.key));
+                  if(customFields.length===0)return null;
+                  return(
+                    <div key={s.key} style={{marginBottom:14}}>
+                      <div style={{fontSize:12,fontWeight:700,color:"#5a4a3a",marginBottom:8,paddingBottom:5,borderBottom:"1px solid #f0ebe0"}}>{s.title}</div>
+                      <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10}}>
+                        {customFields.map(f=>(<div key={f.key}><Lbl>{f.label}</Lbl><SpecSelect value={formData.specs?.[f.key]||""} onChange={v=>setSpec(f.key,v)} opts={effectiveOpts(f.key,specPrices)}/></div>))}
+                      </div>
                     </div>
+                  );
+                }
+                if(s.key==="solarBattery"){
+                  return(
+                    <div key={s.key} style={{marginBottom:14}}>
+                      <div style={{fontSize:12,fontWeight:700,color:"#5a4a3a",marginBottom:8,paddingBottom:5,borderBottom:"1px solid #f0ebe0"}}>{s.title}</div>
+                      <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:10}}>
+                        <div><Lbl>太陽光（kW）</Lbl>
+                          <select value={formData.specs?.solarKw||""} onChange={e=>setSpec("solarKw",e.target.value)} style={sel}>
+                            <option value="">なし</option>
+                            {SOLAR_KW.map(v=><option key={v} value={v}>{v}kW</option>)}
+                          </select>
+                        </div>
+                        <div><Lbl>蓄電池（kWh）</Lbl>
+                          <select value={formData.specs?.batteryKwh||""} onChange={e=>setSpec("batteryKwh",e.target.value)} style={sel}>
+                            <option value="">なし</option>
+                            {BATTERY_KWH.map(v=><option key={v} value={v}>{v}kWh</option>)}
+                          </select>
+                        </div>
+                        <div><Lbl>制震ダンパー</Lbl>
+                          <select value={formData.specs?.damper||""} onChange={e=>setSpec("damper",e.target.value)} style={sel}>
+                            <option value="">-</option>
+                            {SPEC_OPTS.damper.map(v=><option key={v} value={v}>{v}</option>)}
+                          </select>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                }
+                return(
+                  <div key={s.key} style={{marginBottom:14}}>
+                    <div style={{fontSize:12,fontWeight:700,color:"#5a4a3a",marginBottom:8,paddingBottom:5,borderBottom:"1px solid #f0ebe0"}}>{s.title}</div>
+                    <div style={{display:"grid",gridTemplateColumns:s.cols,gap:10}}>
+                      {s.fields.map(([k,l])=>(<div key={k}><Lbl>{l}</Lbl><SpecSelect value={formData.specs?.[k]||""} onChange={v=>setSpec(k,v)} opts={effectiveOpts(k,specPrices)}/></div>))}
+                    </div>
+                    {s.note&&<div style={{fontSize:11,color:"#a89a8a",marginTop:6}}>{s.note}</div>}
                   </div>
                 );
-              })()}
-              <div>
-                <div style={{fontSize:12,fontWeight:700,color:"#5a4a3a",marginBottom:8,paddingBottom:5,borderBottom:"1px solid #f0ebe0"}}>太陽光・蓄電池・制震</div>
-                <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:10}}>
-                  <div><Lbl>太陽光（kW）</Lbl>
-                    <select value={formData.specs?.solarKw||""} onChange={e=>setSpec("solarKw",e.target.value)} style={sel}>
-                      <option value="">なし</option>
-                      {SOLAR_KW.map(v=><option key={v} value={v}>{v}kW</option>)}
-                    </select>
-                  </div>
-                  <div><Lbl>蓄電池（kWh）</Lbl>
-                    <select value={formData.specs?.batteryKwh||""} onChange={e=>setSpec("batteryKwh",e.target.value)} style={sel}>
-                      <option value="">なし</option>
-                      {BATTERY_KWH.map(v=><option key={v} value={v}>{v}kWh</option>)}
-                    </select>
-                  </div>
-                  <div><Lbl>制震ダンパー</Lbl>
-                    <select value={formData.specs?.damper||""} onChange={e=>setSpec("damper",e.target.value)} style={sel}>
-                      <option value="">-</option>
-                      {SPEC_OPTS.damper.map(v=><option key={v} value={v}>{v}</option>)}
-                    </select>
-                  </div>
-                </div>
-              </div>
+              })}
             </Sec>
 
             <div style={{display:"flex",justifyContent:"flex-end",gap:10,paddingTop:4}}>
@@ -4479,10 +4481,48 @@ export default function App(){
           }catch(e){alert("追加失敗: "+e.message);}
           finally{setFieldConfigSaving(false);}
         }
+        const sectionList=mergedSectionDefs(sectionConfigs);
+        async function persistSectionOrder(newList){
+          for(let i=0;i<newList.length;i++){
+            const s=newList[i];
+            const item={section_key:s.key,sort_order:i*10,enabled:s.enabled!==false,...(s._configId?{id:s._configId}:{})};
+            const saved=await sbUpsertSectionConfig(config.url,config.key,item);
+            setSectionConfigs(prev=>{const next=prev.filter(c=>c.section_key!==s.key);return[...next,saved];});
+          }
+        }
+        async function handleMoveSection(idx,dir){
+          const j=idx+dir;
+          if(j<0||j>=sectionList.length)return;
+          const newList=[...sectionList];
+          [newList[idx],newList[j]]=[newList[j],newList[idx]];
+          try{await persistSectionOrder(newList);}catch(e){alert("並び替え失敗: "+e.message);}
+        }
+        async function handleToggleSection(s){
+          try{
+            const item={section_key:s.key,sort_order:s.sort_order,enabled:!(s.enabled!==false),...(s._configId?{id:s._configId}:{})};
+            const saved=await sbUpsertSectionConfig(config.url,config.key,item);
+            setSectionConfigs(prev=>{const next=prev.filter(c=>c.section_key!==s.key);return[...next,saved];});
+          }catch(e){alert("更新失敗: "+e.message);}
+        }
         return(
           <div style={{maxWidth:760,margin:"0 auto",padding:"28px 28px"}}>
             <button onClick={()=>setView("admin")} style={{background:"none",border:"none",cursor:"pointer",color:"#8a7a6a",fontSize:13,padding:0,marginBottom:4}}>← 管理画面へ戻る</button>
             <h2 style={{margin:"0 0 10px",fontSize:19}}>📋 項目の並び順・表示設定</h2>
+            <h3 style={{margin:"0 0 8px",fontSize:15}}>事例編集フォームのセクション見出しの順番</h3>
+            <p style={{fontSize:12,color:"#6a5a4a",marginTop:0,marginBottom:12}}>事例編集フォームの「🔧 設備仕様」内にある大枠のセクション（キッチン・水回り／内外装仕様／外観ディテール…）の並び順・表示/非表示です。▲▼で並び替えできます。</p>
+            <div style={{background:"white",border:"1px solid #e8e2d8",borderRadius:10,overflow:"hidden",marginBottom:28}}>
+              {sectionList.map((s,idx)=>(
+                <div key={s.key} style={{display:"flex",alignItems:"center",gap:10,padding:"10px 16px",borderBottom:idx<sectionList.length-1?"1px solid #f0ebe0":"none",background:s.enabled===false?"#f7f5f2":"white",opacity:s.enabled===false?0.65:1}}>
+                  <div style={{display:"flex",flexDirection:"column",gap:2}}>
+                    <button onClick={()=>handleMoveSection(idx,-1)} disabled={idx===0} style={{padding:"1px 7px",border:"1px solid #d4cfc5",borderRadius:4,background:idx===0?"#f0f0f0":"white",cursor:idx===0?"default":"pointer",fontSize:11,color:idx===0?"#bbb":"#5a4a3a"}}>▲</button>
+                    <button onClick={()=>handleMoveSection(idx,1)} disabled={idx===sectionList.length-1} style={{padding:"1px 7px",border:"1px solid #d4cfc5",borderRadius:4,background:idx===sectionList.length-1?"#f0f0f0":"white",cursor:idx===sectionList.length-1?"default":"pointer",fontSize:11,color:idx===sectionList.length-1?"#bbb":"#5a4a3a"}}>▼</button>
+                  </div>
+                  <div style={{flex:1,fontSize:13,fontWeight:600,color:"#3a3028"}}>{s.title}</div>
+                  <button onClick={()=>handleToggleSection(s)} style={{padding:"5px 12px",border:`1px solid ${s.enabled===false?"#d4cfc5":"#b8d8c8"}`,borderRadius:20,background:s.enabled===false?"#f0f0f0":"#eafaf0",color:s.enabled===false?"#888":"#1e7c3f",cursor:"pointer",fontSize:11,fontWeight:600,whiteSpace:"nowrap"}}>{s.enabled===false?"非表示中":"表示中"}</button>
+                </div>
+              ))}
+            </div>
+            <h3 style={{margin:"0 0 8px",fontSize:15}}>お客様向け仕様選択ウィザードの項目の順番</h3>
             <p style={{fontSize:12,color:"#6a5a4a",marginTop:0,marginBottom:18}}>お客様向け仕様選択ウィザードに出す項目の順番（打ち合わせで案内する順番）・表示/非表示・追加/削除を設定します。▲▼で並び替え、トグルで非表示、＋で新しいカテゴリを追加できます。</p>
             <div style={{background:"white",border:"1px solid #e8e2d8",borderRadius:10,overflow:"hidden",marginBottom:20}}>
               {list.map((f,idx)=>(
