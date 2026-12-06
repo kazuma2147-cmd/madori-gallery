@@ -4058,6 +4058,7 @@ export default function App(){
           return effectiveOpts(fkey,specPrices);
         }
         function getPrice(fkey,val){const sp=specPrices.find(p=>p.spec_field===fkey&&p.spec_value===val);return sp?sp.price:null;}
+        function getIsOption(fkey,val){const sp=specPrices.find(p=>p.spec_field===fkey&&p.spec_value===val);return!!sp?.is_option;}
         function getDelta(fkey,val){const bv=baseSpecs[fkey]||"";const np=getPrice(fkey,val);const bp=getPrice(fkey,bv);if(np===null&&bp===null)return null;return(np||0)-(bp||0);}
         function hasL2(fkey,val){if(!val)return false;return subOptions.some(o=>o.spec_field===fkey&&o.parent_value===val);}
         function hasL3(fkey,sub1){if(!sub1)return false;return subOptions.some(o=>o.spec_field===fkey&&o.parent_value===sub1);}
@@ -4204,7 +4205,7 @@ export default function App(){
         let stepQ=field.q;
         if(lv===0){
           const opts=getOpts(field.key);
-          cards=opts.map(opt=>({value:opt,label:opt,isSelected:currentVal===opt,isBase:(baseSpecs[field.key]||"")===opt,delta:getDelta(field.key,opt),rawDelta:false,imageUrl:(L1_IMGS[field.key]||{})[opt]||specPrices.find(p=>p.spec_field===field.key&&p.spec_value===opt)?.image_url||null}));
+          cards=opts.map(opt=>({value:opt,label:opt,isSelected:currentVal===opt,isBase:(baseSpecs[field.key]||"")===opt,delta:getDelta(field.key,opt),rawDelta:false,isOption:getIsOption(field.key,opt),imageUrl:(L1_IMGS[field.key]||{})[opt]||specPrices.find(p=>p.spec_field===field.key&&p.spec_value===opt)?.image_url||null}));
         }else if(lv===1){
           stepQ=`「${currentVal}」のシリーズを選んでください`;
           const l2=subOptions.filter(o=>o.spec_field===field.key&&o.parent_value===currentVal).sort((a,b)=>a.sort_order-b.sort_order);
@@ -4257,13 +4258,13 @@ export default function App(){
             {/* ステップ本体 */}
             <div style={{maxWidth:760,margin:"0 auto",padding:isMobile?"24px 14px 200px":"36px 24px 180px"}}>
               <h2 style={{fontFamily:SERIF,fontSize:isMobile?20:26,fontWeight:500,color:V.fg,margin:"0 0 6px",lineHeight:1.4}}>{stepQ}</h2>
-              {lv===0&&<p style={{fontSize:12,color:V.muted,margin:"0 0 24px"}}>標準仕様からの差額を表示しています。選択しない場合はスキップできます。</p>}
+              {lv===0&&<p style={{fontSize:12,color:V.muted,margin:"0 0 24px"}}>「標準」か「オプション」かを表示しています。選択しない場合はスキップできます。</p>}
               {lv>0&&<p style={{fontSize:12,color:V.muted,margin:"0 0 24px"}}>選択したメーカー・シリーズのオプションを選んでください。</p>}
 
               {/* カードグリッド */}
               <div style={{display:"grid",gridTemplateColumns:cols,gap:isMobile?12:16}}>
                 {cards.map(card=>{
-                  const df=fmtD(card.rawDelta?card.delta:card.delta);
+                  const df=lv===0?(card.isOption?{t:"オプション",c:"#c65a00"}:{t:"標準",c:"#1e7c3f"}):fmtD(card.delta);
                   const imgH=isMobile?120:150;
                   const emoji=field.key==="kitchen"?"🍳":field.key==="bath"?"🛁":field.key==="washroom"?"🪥":field.key==="toilet"?"🚽":field.key==="sash"?"🪟":field.key==="floorMaterial"?"🪵":field.key==="outerWall"?"🧱":field.key==="roof"?"🏠":field.key==="solarKw"?"☀️":field.key==="batteryKwh"?"🔋":field.key==="damper"?"⚡":field.key==="eaveGutter"?"☔":field.key==="entranceDoor"?"🚪":field.key==="porchTile"?"🔲":field.key==="interiorDoor"?"🚪":field.key==="trim"?"📏":field.key==="wallpaper"?"🖼️":field.key==="washroomFloor"?"🚿":lv===1?"📦":lv===2?"📐":"⚙️";
                   return(
