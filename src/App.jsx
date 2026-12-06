@@ -4093,33 +4093,43 @@ export default function App(){
         function getDelta(fkey,val){const bv=baseSpecs[fkey]||"";const np=getPrice(fkey,val);const bp=getPrice(fkey,bv);if(np===null&&bp===null)return null;return(np||0)-(bp||0);}
         function hasL2(fkey,val){if(!val)return false;return subOptions.some(o=>o.spec_field===fkey&&o.parent_value===val);}
         function hasL3(fkey,sub1){if(!sub1)return false;return subOptions.some(o=>o.spec_field===fkey&&o.parent_value===sub1);}
+        function hasL4(fkey,sub2){if(!sub2)return false;return subOptions.some(o=>o.spec_field===fkey&&o.parent_value===sub2);}
 
         function goNext(){
           const fkey=field.key;
           const cur=cs[fkey]||"";
           const sub1=cs[fkey+"_sub1"]||"";
+          const sub2=cs[fkey+"_sub2"]||"";
           const nextFi=fi+1;
           if(lv===0){
             if(hasL2(fkey,cur)){setWizardLevel(1);window.scrollTo(0,0);return;}
           }else if(lv===1){
             if(hasL3(fkey,sub1)){setWizardLevel(2);window.scrollTo(0,0);return;}
+          }else if(lv===2){
+            if(hasL4(fkey,sub2)){setWizardLevel(3);window.scrollTo(0,0);return;}
           }
           if(nextFi<ALL_FIELDS.length){setSpecSelectTab(nextFi);setWizardLevel(0);window.scrollTo(0,0);}
           else{setWizardLevel(99);window.scrollTo(0,0);}// 完了画面
         }
+        function levelFor(fkey,cur,sub1,sub2){
+          if(hasL4(fkey,sub2))return 3;
+          if(hasL3(fkey,sub1))return 2;
+          if(hasL2(fkey,cur))return 1;
+          return 0;
+        }
         function goPrev(){
+          if(lv===3){setWizardLevel(2);window.scrollTo(0,0);return;}
           if(lv===2){setWizardLevel(1);window.scrollTo(0,0);return;}
           if(lv===1){setWizardLevel(0);window.scrollTo(0,0);return;}
           if(lv===99){
             // 最後のフィールドに戻る
             const lastFi=ALL_FIELDS.length-1;
             const lastF=ALL_FIELDS[lastFi];
-            const lSub1=cs[lastF.key+"_sub1"]||"";
             const lCur=cs[lastF.key]||"";
+            const lSub1=cs[lastF.key+"_sub1"]||"";
+            const lSub2=cs[lastF.key+"_sub2"]||"";
             setSpecSelectTab(lastFi);
-            if(hasL3(lastF.key,lSub1))setWizardLevel(2);
-            else if(hasL2(lastF.key,lCur))setWizardLevel(1);
-            else setWizardLevel(0);
+            setWizardLevel(levelFor(lastF.key,lCur,lSub1,lSub2));
             window.scrollTo(0,0);return;
           }
           if(fi===0){return;}
@@ -4127,16 +4137,15 @@ export default function App(){
           const pf=ALL_FIELDS[prevFi];
           const pCur=cs[pf.key]||"";
           const pSub1=cs[pf.key+"_sub1"]||"";
+          const pSub2=cs[pf.key+"_sub2"]||"";
           setSpecSelectTab(prevFi);
-          if(hasL3(pf.key,pSub1))setWizardLevel(2);
-          else if(hasL2(pf.key,pCur))setWizardLevel(1);
-          else setWizardLevel(0);
+          setWizardLevel(levelFor(pf.key,pCur,pSub1,pSub2));
           window.scrollTo(0,0);
         }
 
         // 価格計算
         const totalAdj=Object.keys(cs).reduce((sum,k)=>{
-          if(k.endsWith("_sub1")||k.endsWith("_sub2")){const val=cs[k];if(!val)return sum;const bf=k.replace(/_sub[12]$/,"");const opt=subOptions.find(o=>o.spec_field===bf&&o.value===val);return sum+(opt?opt.price_delta:0);}
+          if(k.endsWith("_sub1")||k.endsWith("_sub2")||k.endsWith("_sub3")){const val=cs[k];if(!val)return sum;const bf=k.replace(/_sub[123]$/,"");const opt=subOptions.find(o=>o.spec_field===bf&&o.value===val);return sum+(opt?opt.price_delta:0);}
           const d=getDelta(k,cs[k]);return sum+(d||0);
         },0);
         const casePI=priceItems.filter(p=>p.display_client&&String(p.case_id)===String(c._sbId));
@@ -4185,14 +4194,14 @@ export default function App(){
                     <div style={{fontSize:13,fontWeight:700,color:V.primary,marginBottom:12}}>選択済み仕様</div>
                     {ALL_FIELDS.map(f=>{
                       const v=cs[f.key];if(!v)return null;
-                      const s1=cs[f.key+"_sub1"];const s2=cs[f.key+"_sub2"];
+                      const s1=cs[f.key+"_sub1"];const s2=cs[f.key+"_sub2"];const s3=cs[f.key+"_sub3"];
                       const d=getDelta(f.key,v);const df=fmtD(d);
                       return(
                         <div key={f.key} style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",padding:"8px 0",borderBottom:`1px solid ${V.border}`}}>
                           <div>
                             <div style={{fontSize:12,color:V.muted}}>{f.label}</div>
                             <div style={{fontSize:14,fontWeight:600,color:V.fg}}>{v}</div>
-                            {s1&&<div style={{fontSize:12,color:V.muted,marginTop:2}}>シリーズ: {s1}{s2&&` / ${s2}`}</div>}
+                            {s1&&<div style={{fontSize:12,color:V.muted,marginTop:2}}>シリーズ: {s1}{s2&&` / ${s2}`}{s3&&` / ${s3}`}</div>}
                           </div>
                           {df&&<span style={{fontSize:12,fontWeight:600,color:df.c,marginLeft:8,whiteSpace:"nowrap"}}>{df.t}</span>}
                         </div>
@@ -4214,6 +4223,7 @@ export default function App(){
         const currentVal=cs[field.key]||"";
         const currentSub1=cs[field.key+"_sub1"]||"";
         const currentSub2=cs[field.key+"_sub2"]||"";
+        const currentSub3=cs[field.key+"_sub3"]||"";
         // L1メーカー画像（カテゴリ別代表画像）
         const L1_IMGS={
           kitchen:{
@@ -4241,10 +4251,14 @@ export default function App(){
           stepQ=`「${currentVal}」のシリーズを選んでください`;
           const l2=subOptions.filter(o=>o.spec_field===field.key&&o.parent_value===currentVal).sort((a,b)=>a.sort_order-b.sort_order);
           cards=l2.map(o=>({value:o.value,label:o.label||o.value,isSelected:currentSub1===o.value,isBase:o.price_delta===0,delta:o.price_delta,rawDelta:true,imageUrl:o.image_url||null}));
-        }else{
+        }else if(lv===2){
           stepQ=`「${currentSub1}」の詳細を選んでください`;
           const l3=subOptions.filter(o=>o.spec_field===field.key&&o.parent_value===currentSub1).sort((a,b)=>a.sort_order-b.sort_order);
           cards=l3.map(o=>({value:o.value,label:o.label||o.value,isSelected:currentSub2===o.value,isBase:o.price_delta===0,delta:o.price_delta,rawDelta:true,imageUrl:o.image_url||null}));
+        }else{
+          stepQ=`「${currentSub2}」の色を選んでください`;
+          const l4=subOptions.filter(o=>o.spec_field===field.key&&o.parent_value===currentSub2).sort((a,b)=>a.sort_order-b.sort_order);
+          cards=l4.map(o=>({value:o.value,label:o.label||o.value,isSelected:currentSub3===o.value,isBase:o.price_delta===0,delta:o.price_delta,rawDelta:true,imageUrl:o.image_url||null}));
         }
 
         // 進捗（概算）
@@ -4254,9 +4268,10 @@ export default function App(){
 
         // カード選択ハンドラ
         function selectCard(val){
-          if(lv===0)setCustomerSpecs(prev=>({...(prev||cs),[field.key]:val,[field.key+"_sub1"]:"",[field.key+"_sub2"]:""}));
-          else if(lv===1)setCustomerSpecs(prev=>({...(prev||cs),[field.key+"_sub1"]:val,[field.key+"_sub2"]:""}));
-          else setCustomerSpecs(prev=>({...(prev||cs),[field.key+"_sub2"]:val}));
+          if(lv===0)setCustomerSpecs(prev=>({...(prev||cs),[field.key]:val,[field.key+"_sub1"]:"",[field.key+"_sub2"]:"",[field.key+"_sub3"]:""}));
+          else if(lv===1)setCustomerSpecs(prev=>({...(prev||cs),[field.key+"_sub1"]:val,[field.key+"_sub2"]:"",[field.key+"_sub3"]:""}));
+          else if(lv===2)setCustomerSpecs(prev=>({...(prev||cs),[field.key+"_sub2"]:val,[field.key+"_sub3"]:""}));
+          else setCustomerSpecs(prev=>({...(prev||cs),[field.key+"_sub3"]:val}));
         }
 
         // カード列数：3列以上だとモバイルで小さすぎる
@@ -4282,7 +4297,7 @@ export default function App(){
               <div style={{height:4,background:V.accent,width:`${progressPct}%`,transition:"width .3s ease"}}/>
             </div>
             <div style={{background:"#edf2f9",padding:"6px 24px",display:"flex",justifyContent:"space-between",alignItems:"center"}}>
-              <span style={{fontSize:11,color:V.muted}}>{field.label}{lv===1?" › シリーズ":lv===2?" › 詳細":""}</span>
+              <span style={{fontSize:11,color:V.muted}}>{field.label}{lv===1?" › シリーズ":lv===2?" › 詳細":lv===3?" › 色":""}</span>
               <span style={{fontSize:11,color:V.muted}}>{fi+1} / {totalSteps}</span>
             </div>
 
@@ -4297,7 +4312,7 @@ export default function App(){
                 {cards.map(card=>{
                   const df=lv===0?(card.isOption?{t:"オプション",c:"#c65a00"}:{t:"標準",c:"#1e7c3f"}):fmtD(card.delta);
                   const imgH=isMobile?120:150;
-                  const emoji=field.key==="kitchen"?"🍳":field.key==="bath"?"🛁":field.key==="washroom"?"🪥":field.key==="toilet"?"🚽":field.key==="sash"?"🪟":field.key==="floorMaterial"?"🪵":field.key==="outerWall"?"🧱":field.key==="roof"?"🏠":field.key==="solarKw"?"☀️":field.key==="batteryKwh"?"🔋":field.key==="damper"?"⚡":field.key==="eaveGutter"?"☔":field.key==="entranceDoor"?"🚪":field.key==="porchTile"?"🔲":field.key==="interiorDoor"?"🚪":field.key==="trim"?"📏":field.key==="wallpaper"?"🖼️":field.key==="washroomFloor"?"🚿":lv===1?"📦":lv===2?"📐":"⚙️";
+                  const emoji=field.key==="kitchen"?"🍳":field.key==="bath"?"🛁":field.key==="washroom"?"🪥":field.key==="toilet"?"🚽":field.key==="sash"?"🪟":field.key==="floorMaterial"?"🪵":field.key==="outerWall"?"🧱":field.key==="roof"?"🏠":field.key==="solarKw"?"☀️":field.key==="batteryKwh"?"🔋":field.key==="damper"?"⚡":field.key==="eaveGutter"?"☔":field.key==="entranceDoor"?"🚪":field.key==="porchTile"?"🔲":field.key==="interiorDoor"?"🚪":field.key==="trim"?"📏":field.key==="wallpaper"?"🖼️":field.key==="washroomFloor"?"🚿":lv===1?"📦":lv===2?"📐":lv===3?"🎨":"⚙️";
                   return(
                     <div key={card.value} onClick={()=>selectCard(card.value)} style={{borderRadius:14,overflow:"hidden",border:`3px solid ${card.isSelected?V.accent:"transparent"}`,boxShadow:card.isSelected?"0 0 0 1px "+V.accent+",0 4px 20px rgba(42,95,168,.18)":"0 2px 8px rgba(0,0,0,.08)",cursor:"pointer",background:V.card,transition:"box-shadow .15s,border-color .15s",position:"relative"}}>
                       {/* 画像 or カラーブロック */}
