@@ -3038,7 +3038,7 @@ export default function App(){
             async function persistOptOrder(field,list){
               for(let i=0;i<list.length;i++){
                 const o=list[i];
-                const item={spec_field:field,spec_value:o.value,price:o.row?o.row.price:0,note:o.row?.note||"",sort_order:i*10,hidden:!!o.hidden,...(o.row?.image_url?{image_url:o.row.image_url}:{}),...(o.row?.id?{id:o.row.id}:{})};
+                const item={spec_field:field,spec_value:o.value,price:o.row?o.row.price:0,note:o.row?.note||"",sort_order:i*10,hidden:!!o.hidden,is_option:!!o.row?.is_option,...(o.row?.image_url?{image_url:o.row.image_url}:{}),...(o.row?.id?{id:o.row.id}:{})};
                 const saved=await sbUpsertSpecPrice(config.url,config.key,item);
                 setSpecPrices(prev=>{const next=prev.filter(p=>!(p.spec_field===field&&p.spec_value===o.value));return[...next,saved];});
               }
@@ -3048,31 +3048,31 @@ export default function App(){
             }
             async function handleToggleHidden(field,opt){
               try{
-                const item={spec_field:field,spec_value:opt.value,price:opt.row?opt.row.price:0,note:opt.row?.note||"",sort_order:opt.sort,hidden:!opt.hidden,...(opt.row?.image_url?{image_url:opt.row.image_url}:{}),...(opt.row?.id?{id:opt.row.id}:{})};
+                const item={spec_field:field,spec_value:opt.value,price:opt.row?opt.row.price:0,note:opt.row?.note||"",sort_order:opt.sort,hidden:!opt.hidden,is_option:!!opt.row?.is_option,...(opt.row?.image_url?{image_url:opt.row.image_url}:{}),...(opt.row?.id?{id:opt.row.id}:{})};
                 const saved=await sbUpsertSpecPrice(config.url,config.key,item);
                 setSpecPrices(prev=>{const next=prev.filter(p=>!(p.spec_field===field&&p.spec_value===opt.value));return[...next,saved];});
               }catch(e){alert("更新失敗: "+e.message);}
-            }
-            async function saveOne(field,val){
-              const k=`${field}__${val}`;
-              const entry=localPrices[k]||{price:"0",note:""};
-              setSpecPriceSaving(s=>({...s,[k]:true}));
-              try{
-                const item={spec_field:field,spec_value:val,price:Number(entry.price)||0,note:entry.note||"",...(entry.id?{id:entry.id}:{})};
-                const saved=await sbUpsertSpecPrice(config.url,config.key,item);
-                setLocalPrices(p=>({...p,[k]:{price:String(saved.price),id:saved.id,note:saved.note||"",image_url:saved.image_url||""}}));
-                setSpecPrices(prev=>{const next=prev.filter(p=>!(p.spec_field===field&&p.spec_value===val));return[...next,saved];});
-              }catch(e){alert("保存失敗: "+e.message);}
-              finally{setSpecPriceSaving(s=>({...s,[k]:false}));}
             }
             async function setStandard(field,val){
               const k=`${field}__${val}`;
               const entry=localPrices[k]||{price:"0",note:""};
               setSpecPriceSaving(s=>({...s,[k]:true}));
               try{
-                const item={spec_field:field,spec_value:val,price:0,note:entry.note||"",...(entry.id?{id:entry.id}:{})};
+                const item={spec_field:field,spec_value:val,price:0,note:entry.note||"",is_option:false,...(entry.id?{id:entry.id}:{})};
                 const saved=await sbUpsertSpecPrice(config.url,config.key,item);
-                setLocalPrices(p=>({...p,[k]:{price:"0",id:saved.id,note:saved.note||"",image_url:saved.image_url||"",forceOption:false}}));
+                setLocalPrices(p=>({...p,[k]:{price:"0",id:saved.id,note:saved.note||"",image_url:saved.image_url||""}}));
+                setSpecPrices(prev=>{const next=prev.filter(p=>!(p.spec_field===field&&p.spec_value===val));return[...next,saved];});
+              }catch(e){alert("保存失敗: "+e.message);}
+              finally{setSpecPriceSaving(s=>({...s,[k]:false}));}
+            }
+            async function setOption(field,val){
+              const k=`${field}__${val}`;
+              const entry=localPrices[k]||{price:"0",note:""};
+              setSpecPriceSaving(s=>({...s,[k]:true}));
+              try{
+                const item={spec_field:field,spec_value:val,price:Number(entry.price)||0,note:entry.note||"",is_option:true,...(entry.id?{id:entry.id}:{})};
+                const saved=await sbUpsertSpecPrice(config.url,config.key,item);
+                setLocalPrices(p=>({...p,[k]:{price:String(saved.price),id:saved.id,note:saved.note||"",image_url:saved.image_url||""}}));
                 setSpecPrices(prev=>{const next=prev.filter(p=>!(p.spec_field===field&&p.spec_value===val));return[...next,saved];});
               }catch(e){alert("保存失敗: "+e.message);}
               finally{setSpecPriceSaving(s=>({...s,[k]:false}));}
@@ -3125,14 +3125,14 @@ export default function App(){
               setSpecPriceSaving(s=>({...s,[k]:true}));
               try{
                 if(opt.isDbOnly){
-                  const item={id:opt.row.id,spec_field:field,spec_value:newVal,price:opt.row.price,note:opt.row.note||"",sort_order:opt.row.sort_order,hidden:!!opt.row.hidden,...(opt.row.image_url?{image_url:opt.row.image_url}:{})};
+                  const item={id:opt.row.id,spec_field:field,spec_value:newVal,price:opt.row.price,note:opt.row.note||"",sort_order:opt.row.sort_order,hidden:!!opt.row.hidden,is_option:!!opt.row.is_option,...(opt.row.image_url?{image_url:opt.row.image_url}:{})};
                   const saved=await sbUpsertSpecPrice(config.url,config.key,item);
                   setSpecPrices(prev=>{const next=prev.filter(p=>p.id!==opt.row.id);return[...next,saved];});
                 }else{
                   const oldRow=opt.row;
-                  const hideItem={spec_field:field,spec_value:oldVal,price:oldRow?oldRow.price:0,note:oldRow?.note||"",sort_order:oldRow?.sort_order??opt.sort,hidden:true,...(oldRow?.image_url?{image_url:oldRow.image_url}:{}),...(oldRow?.id?{id:oldRow.id}:{})};
+                  const hideItem={spec_field:field,spec_value:oldVal,price:oldRow?oldRow.price:0,note:oldRow?.note||"",sort_order:oldRow?.sort_order??opt.sort,hidden:true,is_option:!!oldRow?.is_option,...(oldRow?.image_url?{image_url:oldRow.image_url}:{}),...(oldRow?.id?{id:oldRow.id}:{})};
                   const savedHide=await sbUpsertSpecPrice(config.url,config.key,hideItem);
-                  const newItem={spec_field:field,spec_value:newVal,price:oldRow?oldRow.price:0,note:oldRow?.note||"",sort_order:savedHide.sort_order,hidden:false,...(oldRow?.image_url?{image_url:oldRow.image_url}:{})};
+                  const newItem={spec_field:field,spec_value:newVal,price:oldRow?oldRow.price:0,note:oldRow?.note||"",sort_order:savedHide.sort_order,hidden:false,is_option:!!oldRow?.is_option,...(oldRow?.image_url?{image_url:oldRow.image_url}:{})};
                   const savedNew=await sbUpsertSpecPrice(config.url,config.key,newItem);
                   setSpecPrices(prev=>{const next=prev.filter(p=>p.id!==savedHide.id);return[...next,savedHide,savedNew];});
                 }
@@ -3168,7 +3168,7 @@ export default function App(){
                     <h3 style={{margin:0,fontSize:18}}>💰 仕様価格設定</h3>
                     <button onClick={()=>setSpecPriceAdminOpen(false)} style={{background:"none",border:"none",fontSize:22,cursor:"pointer",color:"#888"}}>✕</button>
                   </div>
-                  <p style={{fontSize:12,color:"#6a5a4a",marginTop:0,marginBottom:20}}>各仕様オプションの価格（円）を設定してください。仕様選択ページで差額計算に使用されます。</p>
+                  <p style={{fontSize:12,color:"#6a5a4a",marginTop:0,marginBottom:20}}>各仕様オプションが「標準」か「オプション」かを設定してください。金額はここでは設定しません（必要であればサブオプション管理の差額で設定してください）。</p>
                   {allFields.map(({key,label,opts})=>(
                     <div key={key} style={{marginBottom:20,padding:16,border:"1px solid #e8e2d8",borderRadius:8}}>
                       <div style={{fontSize:13,fontWeight:700,color:"#3a3028",marginBottom:10}}>{label}</div>
@@ -3208,21 +3208,12 @@ export default function App(){
                                 <span style={{fontSize:9,color:"#a89a8a"}}>またはドラッグ&ドロップ</span>
                               </div>
                               {(()=>{
-                                const optionMode=!!entry.forceOption||(Number(entry.price)||0)!==0;
+                                const optionMode=!!o.row?.is_option;
                                 return(
-                                  <>
-                                    <div style={{display:"flex",gap:6,marginBottom:6}}>
-                                      <button onClick={()=>setStandard(key,opt)} disabled={specPriceSaving[k]} style={{flex:1,padding:"5px 8px",border:!optionMode?"1px solid #1e7c3f":"1px solid #d4cfc5",borderRadius:5,background:!optionMode?"#1e7c3f":"white",color:!optionMode?"white":"#6a5a4a",cursor:specPriceSaving[k]?"not-allowed":"pointer",fontSize:11,fontWeight:700}}>標準</button>
-                                      <button onClick={()=>setLocalPrices(p=>({...p,[k]:{...entry,forceOption:true}}))} disabled={specPriceSaving[k]} style={{flex:1,padding:"5px 8px",border:optionMode?"1px solid #c65a00":"1px solid #d4cfc5",borderRadius:5,background:optionMode?"#c65a00":"white",color:optionMode?"white":"#6a5a4a",cursor:specPriceSaving[k]?"not-allowed":"pointer",fontSize:11,fontWeight:700}}>オプション</button>
-                                    </div>
-                                    {optionMode&&(
-                                      <div style={{display:"flex",gap:6,alignItems:"center",marginBottom:6}}>
-                                        <input type="number" placeholder="0" value={entry.price} onChange={e=>setLocalPrices(p=>({...p,[k]:{...entry,price:e.target.value,forceOption:true}}))} style={{width:110,padding:"5px 8px",border:"1px solid #d4cfc5",borderRadius:5,fontSize:12}} />
-                                        <span style={{fontSize:11,color:"#8a7a6a"}}>円</span>
-                                        <button onClick={()=>saveOne(key,opt)} disabled={specPriceSaving[k]} style={{padding:"4px 12px",background:specPriceSaving[k]?"#aaa":"#3a5a8a",color:"white",border:"none",borderRadius:5,fontSize:12,cursor:specPriceSaving[k]?"not-allowed":"pointer"}}>{specPriceSaving[k]?"…":"保存"}</button>
-                                      </div>
-                                    )}
-                                  </>
+                                  <div style={{display:"flex",gap:6,marginBottom:6}}>
+                                    <button onClick={()=>setStandard(key,opt)} disabled={specPriceSaving[k]} style={{flex:1,padding:"5px 8px",border:!optionMode?"1px solid #1e7c3f":"1px solid #d4cfc5",borderRadius:5,background:!optionMode?"#1e7c3f":"white",color:!optionMode?"white":"#6a5a4a",cursor:specPriceSaving[k]?"not-allowed":"pointer",fontSize:11,fontWeight:700}}>標準</button>
+                                    <button onClick={()=>setOption(key,opt)} disabled={specPriceSaving[k]} style={{flex:1,padding:"5px 8px",border:optionMode?"1px solid #c65a00":"1px solid #d4cfc5",borderRadius:5,background:optionMode?"#c65a00":"white",color:optionMode?"white":"#6a5a4a",cursor:specPriceSaving[k]?"not-allowed":"pointer",fontSize:11,fontWeight:700}}>オプション</button>
+                                  </div>
                                 );
                               })()}
                               <button onClick={()=>{setSubOptAdminField(key);setSubOptForm(f=>({...f,spec_field:key,parent_value:opt}));setSpecPriceAdminOpen(false);setView("subOptionAdmin");}} style={{width:"100%",padding:"5px 8px",border:"1px solid #d8cdf0",borderRadius:5,background:"#f5f0fc",color:"#5a3a8a",cursor:"pointer",fontSize:11,fontWeight:600,marginBottom:6}}>🔧 「{opt}」のテーマ違い・シリーズを追加</button>
