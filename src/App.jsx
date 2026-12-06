@@ -2525,6 +2525,8 @@ export default function App(){
   const [newOptField,setNewOptField]=useState("");
   const [newOptValue,setNewOptValue]=useState("");
   const [newOptAdding,setNewOptAdding]=useState(false);
+  const [editingOptKey,setEditingOptKey]=useState("");
+  const [editOptDraft,setEditOptDraft]=useState("");
   const [subOptions,setSubOptions]=useState([]);
   const [subOptAdminField,setSubOptAdminField]=useState("");
   const [subOptForm,setSubOptForm]=useState({spec_field:"",parent_value:"",value:"",label:"",price_delta:"0",sort_order:"0"});
@@ -3110,6 +3112,53 @@ export default function App(){
               }catch(e){alert("エラー: "+e.message);}
               finally{setSpecImgUploading(null);}
             }
+            async function renameOpt(field,opt){
+              const oldVal=opt.value;
+              const newVal=editOptDraft.trim();
+              if(!newVal){setEditingOptKey("");return;}
+              if(newVal===oldVal){setEditingOptKey("");return;}
+              const current=allOptsWithMeta(field,specPrices).map(o=>o.value).filter(v=>v!==oldVal);
+              if(current.includes(newVal)){alert("その名前は既に使われています");return;}
+              const k=`${field}__${oldVal}`;
+              setSpecPriceSaving(s=>({...s,[k]:true}));
+              try{
+                if(opt.isDbOnly){
+                  const item={id:opt.row.id,spec_field:field,spec_value:newVal,price:opt.row.price,note:opt.row.note||"",sort_order:opt.row.sort_order,hidden:!!opt.row.hidden,...(opt.row.image_url?{image_url:opt.row.image_url}:{})};
+                  const saved=await sbUpsertSpecPrice(config.url,config.key,item);
+                  setSpecPrices(prev=>{const next=prev.filter(p=>p.id!==opt.row.id);return[...next,saved];});
+                }else{
+                  const oldRow=opt.row;
+                  const hideItem={spec_field:field,spec_value:oldVal,price:oldRow?oldRow.price:0,note:oldRow?.note||"",sort_order:oldRow?.sort_order??opt.sort,hidden:true,...(oldRow?.image_url?{image_url:oldRow.image_url}:{}),...(oldRow?.id?{id:oldRow.id}:{})};
+                  const savedHide=await sbUpsertSpecPrice(config.url,config.key,hideItem);
+                  const newItem={spec_field:field,spec_value:newVal,price:oldRow?oldRow.price:0,note:oldRow?.note||"",sort_order:savedHide.sort_order,hidden:false,...(oldRow?.image_url?{image_url:oldRow.image_url}:{})};
+                  const savedNew=await sbUpsertSpecPrice(config.url,config.key,newItem);
+                  setSpecPrices(prev=>{const next=prev.filter(p=>p.id!==savedHide.id);return[...next,savedHide,savedNew];});
+                }
+                const affectedSubs=subOptions.filter(s=>s.spec_field===field&&s.parent_value===oldVal);
+                for(const s of affectedSubs){
+                  const savedSub=await sbUpsertSubOption(config.url,config.key,{...s,parent_value:newVal});
+                  setSubOptions(prev=>prev.map(p=>p.id===s.id?savedSub:p));
+                }
+                setLocalPrices(p=>{const n={...p};if(n[k]){n[`${field}__${newVal}`]=n[k];delete n[k];}return n;});
+                setEditingOptKey("");
+              }catch(e){alert("名前の変更に失敗しました: "+e.message);}
+              finally{setSpecPriceSaving(s=>({...s,[k]:false}));}
+            }
+            async function deleteOpt(field,opt){
+              const val=opt.value;
+              const msg=opt.isDbOnly?`「${val}」を完全に削除しますか？この操作は元に戻せません。`:`「${val}」を削除しますか？（一覧から非表示になります。必要であれば後で管理者が復元できます）`;
+              if(!window.confirm(msg))return;
+              const k=`${field}__${val}`;
+              try{
+                if(opt.isDbOnly&&opt.row?.id){
+                  await sbDeleteSpecPrice(config.url,config.key,opt.row.id);
+                  setSpecPrices(prev=>prev.filter(p=>p.id!==opt.row.id));
+                  setLocalPrices(p=>{const n={...p};delete n[k];return n;});
+                }else{
+                  await handleToggleHidden(field,opt);
+                }
+              }catch(e){alert("削除に失敗しました: "+e.message);}
+            }
             return(
               <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,.6)",display:"flex",alignItems:"flex-start",justifyContent:"center",zIndex:300,overflowY:"auto",padding:"40px 20px"}}>
                 <div style={{background:"white",borderRadius:12,width:"100%",maxWidth:860,padding:"28px 32px"}}>
@@ -3130,7 +3179,20 @@ export default function App(){
                           return(
                             <div key={opt} {...dropRowHandlers(idx,(from,to)=>handleDropOpt(key,opts,from,to))} style={{background:o.hidden?"#f2f2f0":"#faf8f5",opacity:o.hidden?0.6:1,border:`1px solid ${isDbOnly?"#f5c6cb":"#e0d8d0"}`,borderRadius:6,padding:"8px 12px"}}>
                               <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:6,gap:4}}>
-                                <div style={{fontSize:12,color:"#5a4a3a"}}>{opt}{isDbOnly&&<span style={{marginLeft:6,fontSize:10,background:"#fce4ec",color:"#c62828",padding:"1px 5px",borderRadius:4}}>追加</span>}{o.hidden&&<span style={{marginLeft:6,fontSize:10,background:"#eee",color:"#888",padding:"1px 5px",borderRadius:4}}>非表示</span>}</div>
+                                {editingOptKey===k?(
+                                  <div style={{display:"flex",gap:4,flex:1,alignItems:"center"}}>
+                                    <input autoFocus value={editOptDraft} onChange={e=>setEditOptDraft(e.target.value)} onKeyDown={e=>{if(e.key==="Enter")renameOpt(key,o);if(e.key==="Escape")setEditingOptKey("");}} style={{flex:1,fontSize:12,padding:"3px 6px",border:"1px solid #3a5a8a",borderRadius:4,minWidth:0}}/>
+                                    <button onClick={()=>renameOpt(key,o)} disabled={specPriceSaving[k]} style={{fontSize:11,padding:"3px 8px",border:"none",borderRadius:4,background:"#3a5a8a",color:"white",cursor:"pointer",flexShrink:0}}>✓</button>
+                                    <button onClick={()=>setEditingOptKey("")} style={{fontSize:11,padding:"3px 8px",border:"1px solid #d4cfc5",borderRadius:4,background:"white",cursor:"pointer",flexShrink:0}}>✕</button>
+                                  </div>
+                                ):(
+                                  <div style={{fontSize:12,color:"#5a4a3a",display:"flex",alignItems:"center",gap:4,minWidth:0}}>
+                                    <span>{opt}</span>
+                                    {isDbOnly&&<span style={{fontSize:10,background:"#fce4ec",color:"#c62828",padding:"1px 5px",borderRadius:4,flexShrink:0}}>追加</span>}
+                                    {o.hidden&&<span style={{fontSize:10,background:"#eee",color:"#888",padding:"1px 5px",borderRadius:4,flexShrink:0}}>非表示</span>}
+                                    <button onClick={()=>{setEditingOptKey(k);setEditOptDraft(opt);}} title="名前を編集" style={{fontSize:11,background:"none",border:"none",cursor:"pointer",color:"#8a7a6a",padding:0,flexShrink:0}}>✏️</button>
+                                  </div>
+                                )}
                                 <div {...dragHandleProps(idx)} title="ドラッグで並び替え" style={{fontSize:14,color:"#a89a8a",cursor:"grab",userSelect:"none",flexShrink:0}}>⠿</div>
                               </div>
                               <div {...dropZoneHandlers(file=>handleUploadSpecImage(key,opt,file))} style={{display:"flex",gap:8,alignItems:"center",marginBottom:6,padding:"4px 6px",border:"1px dashed #cfc4b4",borderRadius:6}}>
@@ -3163,9 +3225,10 @@ export default function App(){
                               })()}
                               <button onClick={()=>{setSubOptAdminField(key);setSubOptForm(f=>({...f,spec_field:key,parent_value:opt}));setSpecPriceAdminOpen(false);setView("subOptionAdmin");}} style={{width:"100%",padding:"5px 8px",border:"1px solid #d8cdf0",borderRadius:5,background:"#f5f0fc",color:"#5a3a8a",cursor:"pointer",fontSize:11,fontWeight:600,marginBottom:6}}>🔧 「{opt}」のテーマ違い・シリーズを追加</button>
                               <div style={{display:"flex",gap:6}}>
-                                <button onClick={()=>handleToggleHidden(key,o)} style={{flex:1,padding:"4px 8px",border:"1px solid #d4cfc5",borderRadius:4,background:"white",color:"#6a5a4a",cursor:"pointer",fontSize:10}}>{o.hidden?"再表示する":"非表示にする"}</button>
-                                {isDbOnly&&entry.id&&(
-                                  <button onClick={async()=>{if(!window.confirm(`「${opt}」を削除しますか？`))return;await sbDeleteSpecPrice(config.url,config.key,entry.id);setSpecPrices(prev=>prev.filter(p=>p.id!==entry.id));setLocalPrices(p=>{const n={...p};delete n[k];return n;});}} style={{flex:1,padding:"4px 8px",border:"1px solid #f5c6cb",borderRadius:4,background:"#fff5f5",color:"#c0392b",cursor:"pointer",fontSize:10}}>完全に削除</button>
+                                {o.hidden?(
+                                  <button onClick={()=>handleToggleHidden(key,o)} style={{flex:1,padding:"4px 8px",border:"1px solid #d4cfc5",borderRadius:4,background:"white",color:"#6a5a4a",cursor:"pointer",fontSize:10}}>復元する</button>
+                                ):(
+                                  <button onClick={()=>deleteOpt(key,o)} style={{flex:1,padding:"4px 8px",border:"1px solid #f5c6cb",borderRadius:4,background:"#fff5f5",color:"#c0392b",cursor:"pointer",fontSize:10}}>{isDbOnly?"完全に削除":"削除"}</button>
                                 )}
                               </div>
                             </div>
