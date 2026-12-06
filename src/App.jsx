@@ -3124,24 +3124,25 @@ export default function App(){
               const k=`${field}__${oldVal}`;
               setSpecPriceSaving(s=>({...s,[k]:true}));
               try{
+                let savedActive;
                 if(opt.isDbOnly){
                   const item={id:opt.row.id,spec_field:field,spec_value:newVal,price:opt.row.price,note:opt.row.note||"",sort_order:opt.row.sort_order,hidden:!!opt.row.hidden,is_option:!!opt.row.is_option,...(opt.row.image_url?{image_url:opt.row.image_url}:{})};
-                  const saved=await sbUpsertSpecPrice(config.url,config.key,item);
-                  setSpecPrices(prev=>{const next=prev.filter(p=>p.id!==opt.row.id);return[...next,saved];});
+                  savedActive=await sbUpsertSpecPrice(config.url,config.key,item);
+                  setSpecPrices(prev=>{const next=prev.filter(p=>p.id!==opt.row.id);return[...next,savedActive];});
                 }else{
                   const oldRow=opt.row;
                   const hideItem={spec_field:field,spec_value:oldVal,price:oldRow?oldRow.price:0,note:oldRow?.note||"",sort_order:oldRow?.sort_order??opt.sort,hidden:true,is_option:!!oldRow?.is_option,...(oldRow?.image_url?{image_url:oldRow.image_url}:{}),...(oldRow?.id?{id:oldRow.id}:{})};
                   const savedHide=await sbUpsertSpecPrice(config.url,config.key,hideItem);
                   const newItem={spec_field:field,spec_value:newVal,price:oldRow?oldRow.price:0,note:oldRow?.note||"",sort_order:savedHide.sort_order,hidden:false,is_option:!!oldRow?.is_option,...(oldRow?.image_url?{image_url:oldRow.image_url}:{})};
-                  const savedNew=await sbUpsertSpecPrice(config.url,config.key,newItem);
-                  setSpecPrices(prev=>{const next=prev.filter(p=>p.id!==savedHide.id);return[...next,savedHide,savedNew];});
+                  savedActive=await sbUpsertSpecPrice(config.url,config.key,newItem);
+                  setSpecPrices(prev=>{const next=prev.filter(p=>p.id!==savedHide.id);return[...next,savedHide,savedActive];});
                 }
                 const affectedSubs=subOptions.filter(s=>s.spec_field===field&&s.parent_value===oldVal);
                 for(const s of affectedSubs){
                   const savedSub=await sbUpsertSubOption(config.url,config.key,{...s,parent_value:newVal});
                   setSubOptions(prev=>prev.map(p=>p.id===s.id?savedSub:p));
                 }
-                setLocalPrices(p=>{const n={...p};if(n[k]){n[`${field}__${newVal}`]=n[k];delete n[k];}return n;});
+                setLocalPrices(p=>{const n={...p};delete n[k];n[`${field}__${newVal}`]={price:String(savedActive.price),id:savedActive.id,note:savedActive.note||"",image_url:savedActive.image_url||""};return n;});
                 setEditingOptKey("");
               }catch(e){alert("名前の変更に失敗しました: "+e.message);}
               finally{setSpecPriceSaving(s=>({...s,[k]:false}));}
