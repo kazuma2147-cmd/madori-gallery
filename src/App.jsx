@@ -4447,8 +4447,8 @@ export default function App(){
               <button onClick={()=>sbGetSubOptions(config.url,config.key).then(setSubOptions).catch(()=>{})} style={{padding:"7px 14px",border:"1px solid #c9b89a",borderRadius:7,background:"white",cursor:"pointer",fontSize:12}}>↺ 再読み込み</button>
             </div>
             <div style={{fontSize:12,color:"#6a5a4a",marginTop:0,marginBottom:20,background:"#f5f2ee",border:"1px solid #e8e2d8",borderRadius:8,padding:"10px 14px"}}>
-              <b>構造：</b> カテゴリ（例：屋根） → <b>L1</b>メーカー・種類（仕様価格設定で登録） → <b>L2</b>シリーズ・テーマ（ここで登録） → <b>L3</b>詳細（必要な場合のみ）
-              <br/>下の一覧で「＋このメーカーに追加」を押すと、親値が自動で入った状態で下の追加フォームに移動します。
+              <b>構造：</b> カテゴリ（例：屋根） → <b>L1</b>メーカー名（仕様価格設定で登録） → <b>L2</b>シリーズ（ここで登録） → <b>L3</b>商品名（必要な場合のみ） → <b>L4</b>色（必要な場合のみ）
+              <br/>下の一覧で「＋シリーズを追加」「＋商品名を追加」「＋色を追加」を押すと、親値が自動で入った状態で下の追加フォームに移動します。
             </div>
             {/* フィールドタブ */}
             <div style={{display:"flex",gap:4,marginBottom:20,borderBottom:"2px solid #e8e2d8",paddingBottom:0,overflowX:"auto",WebkitOverflowScrolling:"touch"}}>
@@ -4476,7 +4476,7 @@ export default function App(){
                         <div key={l1} style={{marginBottom:12,paddingBottom:12,borderBottom:"1px solid #f0ebe0"}}>
                           <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:6}}>
                             <div style={{fontSize:13,fontWeight:700,color:"#1e3a5f"}}>■ {l1}</div>
-                            <button onClick={()=>focusAddForm({spec_field:field,parent_value:l1,value:"",label:"",sort_order:String(l2Opts.length+1)})} style={{padding:"3px 10px",border:"1px solid #c8d4f0",borderRadius:12,background:"#f0f4ff",color:"#1e3a5f",cursor:"pointer",fontSize:11,fontWeight:600}}>＋このメーカーに追加</button>
+                            <button onClick={()=>focusAddForm({spec_field:field,parent_value:l1,value:"",label:"",sort_order:String(l2Opts.length+1)})} style={{padding:"3px 10px",border:"1px solid #c8d4f0",borderRadius:12,background:"#f0f4ff",color:"#1e3a5f",cursor:"pointer",fontSize:11,fontWeight:600}}>＋シリーズを追加</button>
                           </div>
                           {l2Opts.length===0&&<div style={{fontSize:11,color:"#a89a8a",marginLeft:16}}>L2なし</div>}
                           {l2Opts.map((l2,l2idx)=>{
@@ -4511,13 +4511,16 @@ export default function App(){
                                         <input type="file" accept="image/*" style={{display:"none"}} disabled={subOptImgUploading===l2.id} onChange={e=>{if(e.target.files[0])handleUploadSubOptImage(l2,e.target.files[0]);e.target.value="";}}/>
                                       </label>
                                       <button onClick={()=>startEditSubOpt(l2)} style={{padding:"2px 8px",border:"1px solid #c8d4f0",borderRadius:4,background:"white",color:"#1e3a5f",cursor:"pointer",fontSize:10,whiteSpace:"nowrap"}}>編集</button>
-                                      <button onClick={()=>focusAddForm({spec_field:field,parent_value:l2.value,value:"",label:"",sort_order:String(l3Opts.length+1)})} style={{padding:"2px 8px",border:"1px solid #c8d4f0",borderRadius:4,background:"white",color:"#1e3a5f",cursor:"pointer",fontSize:10,whiteSpace:"nowrap"}}>＋詳細追加</button>
+                                      <button onClick={()=>focusAddForm({spec_field:field,parent_value:l2.value,value:"",label:"",sort_order:String(l3Opts.length+1)})} style={{padding:"2px 8px",border:"1px solid #c8d4f0",borderRadius:4,background:"white",color:"#1e3a5f",cursor:"pointer",fontSize:10,whiteSpace:"nowrap"}}>＋商品名を追加</button>
                                       <button onClick={()=>handleDeleteSubOpt(l2.id)} style={{padding:"2px 8px",border:"1px solid #f5c6cb",borderRadius:4,background:"#fff5f5",color:"#c0392b",cursor:"pointer",fontSize:10}}>削除</button>
                                     </>
                                   )}
                                 </div>
-                                {l3Opts.map((l3,l3idx)=>(
-                                  <div key={l3.id} {...dropRowHandlers(l3idx,(from,to)=>handleDropSubOpt(l3Opts,from,to))} style={{marginLeft:24,marginTop:4,display:"flex",alignItems:"center",gap:8,padding:"5px 10px",background:"#fafafa",borderRadius:6,border:"1px dashed #e8e8e8"}}>
+                                {l3Opts.map((l3,l3idx)=>{
+                                  const l4Opts=getChildOpts(field,l3.value);
+                                  return(
+                                  <div key={l3.id}>
+                                  <div {...dropRowHandlers(l3idx,(from,to)=>handleDropSubOpt(l3Opts,from,to))} style={{marginLeft:24,marginTop:4,display:"flex",alignItems:"center",gap:8,padding:"5px 10px",background:"#fafafa",borderRadius:6,border:"1px dashed #e8e8e8"}}>
                                     <div {...dragHandleProps(l3idx)} title="ドラッグで並び替え" style={{fontSize:14,color:"#555",cursor:"grab",userSelect:"none",flexShrink:0}}>⠿</div>
                                     <div {...dropZoneHandlers(file=>handleUploadSubOptImage(l3,file))} style={{width:40,height:30,borderRadius:4,overflow:"hidden",flexShrink:0,background:"#eee",display:"flex",alignItems:"center",justifyContent:"center"}}>
                                       {l3.image_url?<img src={l3.image_url} style={{width:"100%",height:"100%",objectFit:"cover"}} onError={e=>e.currentTarget.style.display="none"}/>:<span style={{fontSize:13}}>📷</span>}
@@ -4542,11 +4545,45 @@ export default function App(){
                                           <input type="file" accept="image/*" style={{display:"none"}} disabled={subOptImgUploading===l3.id} onChange={e=>{if(e.target.files[0])handleUploadSubOptImage(l3,e.target.files[0]);e.target.value="";}}/>
                                         </label>
                                         <button onClick={()=>startEditSubOpt(l3)} style={{padding:"2px 8px",border:"1px solid #ddd",borderRadius:4,background:"white",color:"#555",cursor:"pointer",fontSize:10}}>編集</button>
+                                        <button onClick={()=>focusAddForm({spec_field:field,parent_value:l3.value,value:"",label:"",sort_order:String(l4Opts.length+1)})} style={{padding:"2px 8px",border:"1px solid #ddd",borderRadius:4,background:"white",color:"#555",cursor:"pointer",fontSize:10,whiteSpace:"nowrap"}}>＋色を追加</button>
                                         <button onClick={()=>handleDeleteSubOpt(l3.id)} style={{padding:"2px 8px",border:"1px solid #f5c6cb",borderRadius:4,background:"#fff5f5",color:"#c0392b",cursor:"pointer",fontSize:10}}>削除</button>
                                       </>
                                     )}
                                   </div>
-                                ))}
+                                  {l4Opts.map((l4,l4idx)=>(
+                                    <div key={l4.id} {...dropRowHandlers(l4idx,(from,to)=>handleDropSubOpt(l4Opts,from,to))} style={{marginLeft:40,marginTop:4,display:"flex",alignItems:"center",gap:8,padding:"4px 10px",background:"#fcfbf8",borderRadius:6,border:"1px dashed #e0d8cc"}}>
+                                      <div {...dragHandleProps(l4idx)} title="ドラッグで並び替え" style={{fontSize:13,color:"#8a7a6a",cursor:"grab",userSelect:"none",flexShrink:0}}>⠿</div>
+                                      <div {...dropZoneHandlers(file=>handleUploadSubOptImage(l4,file))} style={{width:36,height:26,borderRadius:4,overflow:"hidden",flexShrink:0,background:"#eee",display:"flex",alignItems:"center",justifyContent:"center"}}>
+                                        {l4.image_url?<img src={l4.image_url} style={{width:"100%",height:"100%",objectFit:"cover"}} onError={e=>e.currentTarget.style.display="none"}/>:<span style={{fontSize:12}}>📷</span>}
+                                      </div>
+                                      {editingSubOptId===l4.id?(
+                                        <div style={{flex:1,display:"flex",gap:6,alignItems:"center",flexWrap:"wrap"}}>
+                                          <input value={editSubOptDraft.value} onChange={e=>setEditSubOptDraft(d=>({...d,value:e.target.value}))} placeholder="value（識別値）" style={{width:100,padding:"4px 6px",border:"1px solid #8a7a6a",borderRadius:4,fontSize:11}}/>
+                                          <input value={editSubOptDraft.label} onChange={e=>setEditSubOptDraft(d=>({...d,label:e.target.value}))} placeholder="表示名（省略可）" style={{width:120,padding:"4px 6px",border:"1px solid #8a7a6a",borderRadius:4,fontSize:11}}/>
+                                          <input type="number" value={editSubOptDraft.price_delta} onChange={e=>setEditSubOptDraft(d=>({...d,price_delta:e.target.value}))} placeholder="差額(円)" style={{width:80,padding:"4px 6px",border:"1px solid #8a7a6a",borderRadius:4,fontSize:11}}/>
+                                          <button onClick={()=>handleSaveSubOptEdit(l4,l4Opts)} disabled={subOptSaving} style={{fontSize:11,padding:"4px 10px",border:"none",borderRadius:4,background:"#8a7a6a",color:"white",cursor:"pointer"}}>✓</button>
+                                          <button onClick={()=>setEditingSubOptId(null)} style={{fontSize:11,padding:"4px 10px",border:"1px solid #d4cfc5",borderRadius:4,background:"white",cursor:"pointer"}}>✕</button>
+                                        </div>
+                                      ):(
+                                        <>
+                                          <div style={{flex:1,fontSize:11}}>
+                                            <span>{l4.label||l4.value}</span>
+                                            {l4.label&&l4.label!==l4.value&&<span style={{marginLeft:6,fontSize:10,color:"#8a7a6a"}}>[{l4.value}]</span>}
+                                            <span style={{marginLeft:8,fontSize:11,color:l4.price_delta>0?"#c65a00":l4.price_delta<0?"#1e7c3f":"#888"}}>{l4.price_delta>0?"+":""}{Math.round(l4.price_delta/10000)}万円</span>
+                                          </div>
+                                          <label style={{padding:"2px 8px",border:"1px solid #e0d8cc",borderRadius:4,background:"white",color:"#8a7a6a",cursor:subOptImgUploading===l4.id?"not-allowed":"pointer",fontSize:10,whiteSpace:"nowrap",display:"flex",alignItems:"center",gap:4}}>
+                                            {subOptImgUploading===l4.id?"⏳":"📷 画像"}
+                                            <input type="file" accept="image/*" style={{display:"none"}} disabled={subOptImgUploading===l4.id} onChange={e=>{if(e.target.files[0])handleUploadSubOptImage(l4,e.target.files[0]);e.target.value="";}}/>
+                                          </label>
+                                          <button onClick={()=>startEditSubOpt(l4)} style={{padding:"2px 8px",border:"1px solid #e0d8cc",borderRadius:4,background:"white",color:"#8a7a6a",cursor:"pointer",fontSize:10}}>編集</button>
+                                          <button onClick={()=>handleDeleteSubOpt(l4.id)} style={{padding:"2px 8px",border:"1px solid #f5c6cb",borderRadius:4,background:"#fff5f5",color:"#c0392b",cursor:"pointer",fontSize:10}}>削除</button>
+                                        </>
+                                      )}
+                                    </div>
+                                  ))}
+                                  </div>
+                                  );
+                                })}
                               </div>
                             );
                           })}
@@ -4560,12 +4597,12 @@ export default function App(){
             {/* 追加フォーム */}
             <div id="subopt-add-form" style={{background:"white",borderRadius:10,border:"2px dashed #c9b89a",padding:"20px 24px",marginTop:8}}>
               <div style={{fontSize:13,fontWeight:700,color:"#3a3028",marginBottom:6}}>＋ サブオプションを追加</div>
-              <p style={{fontSize:11,color:"#8a7a6a",margin:"0 0 14px"}}>「親値」はメーカー名（L2を追加する場合）か、既にあるシリーズ名（L3を追加する場合）です。入力欄をクリックすると候補が出ます。</p>
+              <p style={{fontSize:11,color:"#8a7a6a",margin:"0 0 14px"}}>「親値」は一つ上の階層の値です（シリーズを追加する場合はメーカー名、商品名を追加する場合はシリーズ名、色を追加する場合は商品名）。入力欄をクリックすると候補が出ます。</p>
               <datalist id="subopt-parent-candidates">
                 {getParentCandidates(subOptForm.spec_field).map(v=><option key={v} value={v}/>)}
               </datalist>
               <div style={{display:"grid",gridTemplateColumns:isMobile?"1fr":"repeat(3,1fr)",gap:10,marginBottom:12}}>
-                {[["spec_field","① カテゴリ"],["parent_value","② 親値（メーカー名 or シリーズ名）"],["value","③ value（識別値・一意にする）"],["label","label（お客様向け表示名・省略可）"],["price_delta","price_delta（標準との差額・円）"],["sort_order","sort_order（表示順）"]].map(([fk,fl])=>(
+                {[["spec_field","① カテゴリ"],["parent_value","② 親値（メーカー名・シリーズ名・商品名のいずれか）"],["value","③ value（識別値：シリーズ名/商品名/色名・一意にする）"],["label","label（お客様向け表示名・省略可）"],["price_delta","price_delta（標準との差額・円）"],["sort_order","sort_order（表示順）"]].map(([fk,fl])=>(
                   <div key={fk}>
                     <div style={{fontSize:11,color:"#6a5a4a",marginBottom:4}}>{fl}</div>
                     {fk==="spec_field"?(
