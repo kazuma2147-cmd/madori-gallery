@@ -2531,6 +2531,8 @@ export default function App(){
   const [subOptAdminField,setSubOptAdminField]=useState("");
   const [subOptForm,setSubOptForm]=useState({spec_field:"",parent_value:"",value:"",label:"",price_delta:"0",sort_order:"0"});
   const [subOptSaving,setSubOptSaving]=useState(false);
+  const [editingSubOptId,setEditingSubOptId]=useState(null);
+  const [editSubOptDraft,setEditSubOptDraft]=useState({value:"",label:"",price_delta:"0"});
   const [subOptImgUploading,setSubOptImgUploading]=useState(null);
   const [specImgUploading,setSpecImgUploading]=useState(null);
   const [fieldConfigs,setFieldConfigs]=useState([]);
@@ -4375,6 +4377,29 @@ export default function App(){
           try{await sbDeleteSubOption(config.url,config.key,id);setSubOptions(prev=>prev.filter(o=>o.id!==id));}
           catch(e){alert("削除失敗: "+e.message);}
         }
+        function startEditSubOpt(opt){setEditingSubOptId(opt.id);setEditSubOptDraft({value:opt.value,label:opt.label||"",price_delta:String(opt.price_delta)});}
+        async function handleSaveSubOptEdit(opt,siblings){
+          const newValue=editSubOptDraft.value.trim();
+          const newLabel=editSubOptDraft.label.trim();
+          const newDelta=Number(editSubOptDraft.price_delta)||0;
+          if(!newValue){alert("valueは必須です");return;}
+          if(siblings.some(s=>s.id!==opt.id&&s.value===newValue)){alert("同じ値が既に存在します");return;}
+          setSubOptSaving(true);
+          try{
+            const item={id:opt.id,value:newValue,label:newLabel||null,price_delta:newDelta};
+            const saved=await sbUpsertSubOption(config.url,config.key,item);
+            setSubOptions(prev=>prev.map(o=>o.id===opt.id?saved:o));
+            if(newValue!==opt.value){
+              const children=subOptions.filter(o=>o.spec_field===opt.spec_field&&o.parent_value===opt.value);
+              for(const c of children){
+                const savedChild=await sbUpsertSubOption(config.url,config.key,{id:c.id,parent_value:newValue});
+                setSubOptions(prev=>prev.map(o=>o.id===c.id?savedChild:o));
+              }
+            }
+            setEditingSubOptId(null);
+          }catch(e){alert("更新失敗: "+e.message);}
+          finally{setSubOptSaving(false);}
+        }
         async function handleDropSubOpt(siblings,fromIdx,toIdx){
           const newSiblings=reorderArray(siblings,fromIdx,toIdx);
           try{
@@ -4465,18 +4490,31 @@ export default function App(){
                                   <div {...dropZoneHandlers(file=>handleUploadSubOptImage(l2,file))} style={{width:48,height:36,borderRadius:4,overflow:"hidden",flexShrink:0,background:"#d8e4f8",display:"flex",alignItems:"center",justifyContent:"center"}}>
                                     {l2.image_url?<img src={l2.image_url} style={{width:"100%",height:"100%",objectFit:"cover"}} onError={e=>e.currentTarget.style.display="none"}/>:<span style={{fontSize:16}}>📷</span>}
                                   </div>
-                                  <div style={{flex:1,fontSize:12}}>
-                                    <span style={{fontWeight:600}}>{l2.label||l2.value}</span>
-                                    {l2.label&&l2.label!==l2.value&&<span style={{marginLeft:6,fontSize:11,color:"#5c6b7a"}}>[{l2.value}]</span>}
-                                    <span style={{marginLeft:8,fontSize:11,color:l2.price_delta>0?"#c65a00":l2.price_delta<0?"#1e7c3f":"#888"}}>{l2.price_delta>0?"+":""}{Math.round(l2.price_delta/10000)}万円</span>
-                                  </div>
-                                  {/* 画像アップロード（クリック or ドラッグ&ドロップ） */}
-                                  <label style={{padding:"2px 8px",border:"1px solid #b8c8e8",borderRadius:4,background:"white",color:"#1e3a5f",cursor:subOptImgUploading===l2.id?"not-allowed":"pointer",fontSize:10,whiteSpace:"nowrap",display:"flex",alignItems:"center",gap:4}}>
-                                    {subOptImgUploading===l2.id?"⏳":"📷 画像"}
-                                    <input type="file" accept="image/*" style={{display:"none"}} disabled={subOptImgUploading===l2.id} onChange={e=>{if(e.target.files[0])handleUploadSubOptImage(l2,e.target.files[0]);e.target.value="";}}/>
-                                  </label>
-                                  <button onClick={()=>focusAddForm({spec_field:field,parent_value:l2.value,value:"",label:"",sort_order:String(l3Opts.length+1)})} style={{padding:"2px 8px",border:"1px solid #c8d4f0",borderRadius:4,background:"white",color:"#1e3a5f",cursor:"pointer",fontSize:10,whiteSpace:"nowrap"}}>＋詳細追加</button>
-                                  <button onClick={()=>handleDeleteSubOpt(l2.id)} style={{padding:"2px 8px",border:"1px solid #f5c6cb",borderRadius:4,background:"#fff5f5",color:"#c0392b",cursor:"pointer",fontSize:10}}>削除</button>
+                                  {editingSubOptId===l2.id?(
+                                    <div style={{flex:1,display:"flex",gap:6,alignItems:"center",flexWrap:"wrap"}}>
+                                      <input value={editSubOptDraft.value} onChange={e=>setEditSubOptDraft(d=>({...d,value:e.target.value}))} placeholder="value（識別値）" style={{width:120,padding:"4px 6px",border:"1px solid #1e3a5f",borderRadius:4,fontSize:11}}/>
+                                      <input value={editSubOptDraft.label} onChange={e=>setEditSubOptDraft(d=>({...d,label:e.target.value}))} placeholder="表示名（省略可）" style={{width:140,padding:"4px 6px",border:"1px solid #1e3a5f",borderRadius:4,fontSize:11}}/>
+                                      <input type="number" value={editSubOptDraft.price_delta} onChange={e=>setEditSubOptDraft(d=>({...d,price_delta:e.target.value}))} placeholder="差額(円)" style={{width:90,padding:"4px 6px",border:"1px solid #1e3a5f",borderRadius:4,fontSize:11}}/>
+                                      <button onClick={()=>handleSaveSubOptEdit(l2,l2Opts)} disabled={subOptSaving} style={{fontSize:11,padding:"4px 10px",border:"none",borderRadius:4,background:"#1e3a5f",color:"white",cursor:"pointer"}}>✓</button>
+                                      <button onClick={()=>setEditingSubOptId(null)} style={{fontSize:11,padding:"4px 10px",border:"1px solid #d4cfc5",borderRadius:4,background:"white",cursor:"pointer"}}>✕</button>
+                                    </div>
+                                  ):(
+                                    <>
+                                      <div style={{flex:1,fontSize:12}}>
+                                        <span style={{fontWeight:600}}>{l2.label||l2.value}</span>
+                                        {l2.label&&l2.label!==l2.value&&<span style={{marginLeft:6,fontSize:11,color:"#5c6b7a"}}>[{l2.value}]</span>}
+                                        <span style={{marginLeft:8,fontSize:11,color:l2.price_delta>0?"#c65a00":l2.price_delta<0?"#1e7c3f":"#888"}}>{l2.price_delta>0?"+":""}{Math.round(l2.price_delta/10000)}万円</span>
+                                      </div>
+                                      {/* 画像アップロード（クリック or ドラッグ&ドロップ） */}
+                                      <label style={{padding:"2px 8px",border:"1px solid #b8c8e8",borderRadius:4,background:"white",color:"#1e3a5f",cursor:subOptImgUploading===l2.id?"not-allowed":"pointer",fontSize:10,whiteSpace:"nowrap",display:"flex",alignItems:"center",gap:4}}>
+                                        {subOptImgUploading===l2.id?"⏳":"📷 画像"}
+                                        <input type="file" accept="image/*" style={{display:"none"}} disabled={subOptImgUploading===l2.id} onChange={e=>{if(e.target.files[0])handleUploadSubOptImage(l2,e.target.files[0]);e.target.value="";}}/>
+                                      </label>
+                                      <button onClick={()=>startEditSubOpt(l2)} style={{padding:"2px 8px",border:"1px solid #c8d4f0",borderRadius:4,background:"white",color:"#1e3a5f",cursor:"pointer",fontSize:10,whiteSpace:"nowrap"}}>編集</button>
+                                      <button onClick={()=>focusAddForm({spec_field:field,parent_value:l2.value,value:"",label:"",sort_order:String(l3Opts.length+1)})} style={{padding:"2px 8px",border:"1px solid #c8d4f0",borderRadius:4,background:"white",color:"#1e3a5f",cursor:"pointer",fontSize:10,whiteSpace:"nowrap"}}>＋詳細追加</button>
+                                      <button onClick={()=>handleDeleteSubOpt(l2.id)} style={{padding:"2px 8px",border:"1px solid #f5c6cb",borderRadius:4,background:"#fff5f5",color:"#c0392b",cursor:"pointer",fontSize:10}}>削除</button>
+                                    </>
+                                  )}
                                 </div>
                                 {l3Opts.map((l3,l3idx)=>(
                                   <div key={l3.id} {...dropRowHandlers(l3idx,(from,to)=>handleDropSubOpt(l3Opts,from,to))} style={{marginLeft:24,marginTop:4,display:"flex",alignItems:"center",gap:8,padding:"5px 10px",background:"#fafafa",borderRadius:6,border:"1px dashed #e8e8e8"}}>
@@ -4484,16 +4522,29 @@ export default function App(){
                                     <div {...dropZoneHandlers(file=>handleUploadSubOptImage(l3,file))} style={{width:40,height:30,borderRadius:4,overflow:"hidden",flexShrink:0,background:"#eee",display:"flex",alignItems:"center",justifyContent:"center"}}>
                                       {l3.image_url?<img src={l3.image_url} style={{width:"100%",height:"100%",objectFit:"cover"}} onError={e=>e.currentTarget.style.display="none"}/>:<span style={{fontSize:13}}>📷</span>}
                                     </div>
-                                    <div style={{flex:1,fontSize:11}}>
-                                      <span>{l3.label||l3.value}</span>
-                                      {l3.label&&l3.label!==l3.value&&<span style={{marginLeft:6,fontSize:10,color:"#5c6b7a"}}>[{l3.value}]</span>}
-                                      <span style={{marginLeft:8,fontSize:11,color:l3.price_delta>0?"#c65a00":l3.price_delta<0?"#1e7c3f":"#888"}}>{l3.price_delta>0?"+":""}{Math.round(l3.price_delta/10000)}万円</span>
-                                    </div>
-                                    <label style={{padding:"2px 8px",border:"1px solid #ddd",borderRadius:4,background:"white",color:"#555",cursor:subOptImgUploading===l3.id?"not-allowed":"pointer",fontSize:10,whiteSpace:"nowrap",display:"flex",alignItems:"center",gap:4}}>
-                                      {subOptImgUploading===l3.id?"⏳":"📷 画像"}
-                                      <input type="file" accept="image/*" style={{display:"none"}} disabled={subOptImgUploading===l3.id} onChange={e=>{if(e.target.files[0])handleUploadSubOptImage(l3,e.target.files[0]);e.target.value="";}}/>
-                                    </label>
-                                    <button onClick={()=>handleDeleteSubOpt(l3.id)} style={{padding:"2px 8px",border:"1px solid #f5c6cb",borderRadius:4,background:"#fff5f5",color:"#c0392b",cursor:"pointer",fontSize:10}}>削除</button>
+                                    {editingSubOptId===l3.id?(
+                                      <div style={{flex:1,display:"flex",gap:6,alignItems:"center",flexWrap:"wrap"}}>
+                                        <input value={editSubOptDraft.value} onChange={e=>setEditSubOptDraft(d=>({...d,value:e.target.value}))} placeholder="value（識別値）" style={{width:110,padding:"4px 6px",border:"1px solid #555",borderRadius:4,fontSize:11}}/>
+                                        <input value={editSubOptDraft.label} onChange={e=>setEditSubOptDraft(d=>({...d,label:e.target.value}))} placeholder="表示名（省略可）" style={{width:130,padding:"4px 6px",border:"1px solid #555",borderRadius:4,fontSize:11}}/>
+                                        <input type="number" value={editSubOptDraft.price_delta} onChange={e=>setEditSubOptDraft(d=>({...d,price_delta:e.target.value}))} placeholder="差額(円)" style={{width:85,padding:"4px 6px",border:"1px solid #555",borderRadius:4,fontSize:11}}/>
+                                        <button onClick={()=>handleSaveSubOptEdit(l3,l3Opts)} disabled={subOptSaving} style={{fontSize:11,padding:"4px 10px",border:"none",borderRadius:4,background:"#555",color:"white",cursor:"pointer"}}>✓</button>
+                                        <button onClick={()=>setEditingSubOptId(null)} style={{fontSize:11,padding:"4px 10px",border:"1px solid #d4cfc5",borderRadius:4,background:"white",cursor:"pointer"}}>✕</button>
+                                      </div>
+                                    ):(
+                                      <>
+                                        <div style={{flex:1,fontSize:11}}>
+                                          <span>{l3.label||l3.value}</span>
+                                          {l3.label&&l3.label!==l3.value&&<span style={{marginLeft:6,fontSize:10,color:"#5c6b7a"}}>[{l3.value}]</span>}
+                                          <span style={{marginLeft:8,fontSize:11,color:l3.price_delta>0?"#c65a00":l3.price_delta<0?"#1e7c3f":"#888"}}>{l3.price_delta>0?"+":""}{Math.round(l3.price_delta/10000)}万円</span>
+                                        </div>
+                                        <label style={{padding:"2px 8px",border:"1px solid #ddd",borderRadius:4,background:"white",color:"#555",cursor:subOptImgUploading===l3.id?"not-allowed":"pointer",fontSize:10,whiteSpace:"nowrap",display:"flex",alignItems:"center",gap:4}}>
+                                          {subOptImgUploading===l3.id?"⏳":"📷 画像"}
+                                          <input type="file" accept="image/*" style={{display:"none"}} disabled={subOptImgUploading===l3.id} onChange={e=>{if(e.target.files[0])handleUploadSubOptImage(l3,e.target.files[0]);e.target.value="";}}/>
+                                        </label>
+                                        <button onClick={()=>startEditSubOpt(l3)} style={{padding:"2px 8px",border:"1px solid #ddd",borderRadius:4,background:"white",color:"#555",cursor:"pointer",fontSize:10}}>編集</button>
+                                        <button onClick={()=>handleDeleteSubOpt(l3.id)} style={{padding:"2px 8px",border:"1px solid #f5c6cb",borderRadius:4,background:"#fff5f5",color:"#c0392b",cursor:"pointer",fontSize:10}}>削除</button>
+                                      </>
+                                    )}
                                   </div>
                                 ))}
                               </div>
