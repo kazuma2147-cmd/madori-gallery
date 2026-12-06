@@ -261,6 +261,34 @@ function dropZoneHandlers(onFile){
     },
   };
 }
+// 配列のidxToからidxToへ並び替え（ドラッグ&ドロップ用）
+function reorderArray(arr,fromIdx,toIdx){
+  const copy=[...arr];
+  const[moved]=copy.splice(fromIdx,1);
+  copy.splice(toIdx,0,moved);
+  return copy;
+}
+// ドラッグ&ドロップ並び替え：つまみ（ハンドル）側に付与。ボタンや入力欄を巻き込まないよう、
+// ドラッグの開始だけをハンドル要素に持たせ、ドロップ判定は行全体（dropRowHandlers）で受ける。
+function dragHandleProps(index){
+  return{
+    draggable:true,
+    onDragStart:e=>{e.dataTransfer.effectAllowed="move";e.dataTransfer.setData("text/plain",String(index));},
+  };
+}
+// ドラッグ&ドロップ並び替え：行（ドロップ先）側に付与。onDropはドラッグ元index,ドロップ先indexを受け取る
+function dropRowHandlers(index,onDrop){
+  return{
+    onDragOver:e=>{e.preventDefault();e.dataTransfer.dropEffect="move";e.currentTarget.style.boxShadow="inset 0 0 0 2px #3a5a8a";},
+    onDragLeave:e=>{e.currentTarget.style.boxShadow="";},
+    onDrop:e=>{
+      e.preventDefault();e.stopPropagation();
+      e.currentTarget.style.boxShadow="";
+      const from=Number(e.dataTransfer.getData("text/plain"));
+      if(!Number.isNaN(from)&&from!==index)onDrop(from,index);
+    },
+  };
+}
 
 // ── 売土地（不動産情報）DB関数 ────────────────────────────────
 async function sbGetProperties(url,key){const r=await fetch(`${url}/rest/v1/properties?select=*&order=id.desc`,{headers:sbHeaders(key)});if(!r.ok)throw new Error(`取得失敗: ${r.status}${r.status===404?" （propertiesテーブルが未作成の可能性があります）":""}`);return(await r.json()).map(r=>({...r.data,_sbId:r.id,_createdAt:r.created_at}));}
@@ -3011,12 +3039,8 @@ export default function App(){
                 setSpecPrices(prev=>{const next=prev.filter(p=>!(p.spec_field===field&&p.spec_value===o.value));return[...next,saved];});
               }
             }
-            async function handleMoveOpt(field,list,idx,dir){
-              const j=idx+dir;
-              if(j<0||j>=list.length)return;
-              const newList=[...list];
-              [newList[idx],newList[j]]=[newList[j],newList[idx]];
-              try{await persistOptOrder(field,newList);}catch(e){alert("並び替え失敗: "+e.message);}
+            async function handleDropOpt(field,list,fromIdx,toIdx){
+              try{await persistOptOrder(field,reorderArray(list,fromIdx,toIdx));}catch(e){alert("並び替え失敗: "+e.message);}
             }
             async function handleToggleHidden(field,opt){
               try{
@@ -3092,13 +3116,10 @@ export default function App(){
                           const entry=localPrices[k]||{price:"",note:"",image_url:""};
                           const isDbOnly=o.isDbOnly;
                           return(
-                            <div key={opt} style={{background:o.hidden?"#f2f2f0":"#faf8f5",opacity:o.hidden?0.6:1,border:`1px solid ${isDbOnly?"#f5c6cb":"#e0d8d0"}`,borderRadius:6,padding:"8px 12px"}}>
+                            <div key={opt} {...dropRowHandlers(idx,(from,to)=>handleDropOpt(key,opts,from,to))} style={{background:o.hidden?"#f2f2f0":"#faf8f5",opacity:o.hidden?0.6:1,border:`1px solid ${isDbOnly?"#f5c6cb":"#e0d8d0"}`,borderRadius:6,padding:"8px 12px"}}>
                               <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:6,gap:4}}>
                                 <div style={{fontSize:12,color:"#5a4a3a"}}>{opt}{isDbOnly&&<span style={{marginLeft:6,fontSize:10,background:"#fce4ec",color:"#c62828",padding:"1px 5px",borderRadius:4}}>追加</span>}{o.hidden&&<span style={{marginLeft:6,fontSize:10,background:"#eee",color:"#888",padding:"1px 5px",borderRadius:4}}>非表示</span>}</div>
-                                <div style={{display:"flex",gap:2,flexShrink:0}}>
-                                  <button onClick={()=>handleMoveOpt(key,opts,idx,-1)} disabled={idx===0} title="上へ" style={{padding:"1px 6px",border:"1px solid #d4cfc5",borderRadius:4,background:idx===0?"#f0f0f0":"white",cursor:idx===0?"default":"pointer",fontSize:10,color:idx===0?"#bbb":"#5a4a3a"}}>▲</button>
-                                  <button onClick={()=>handleMoveOpt(key,opts,idx,1)} disabled={idx===opts.length-1} title="下へ" style={{padding:"1px 6px",border:"1px solid #d4cfc5",borderRadius:4,background:idx===opts.length-1?"#f0f0f0":"white",cursor:idx===opts.length-1?"default":"pointer",fontSize:10,color:idx===opts.length-1?"#bbb":"#5a4a3a"}}>▼</button>
-                                </div>
+                                <div {...dragHandleProps(idx)} title="ドラッグで並び替え" style={{fontSize:14,color:"#a89a8a",cursor:"grab",userSelect:"none",flexShrink:0}}>⠿</div>
                               </div>
                               <div {...dropZoneHandlers(file=>handleUploadSpecImage(key,opt,file))} style={{display:"flex",gap:8,alignItems:"center",marginBottom:6,padding:"4px 6px",border:"1px dashed #cfc4b4",borderRadius:6}}>
                                 <div style={{width:44,height:32,borderRadius:4,overflow:"hidden",flexShrink:0,background:"#eee",display:"flex",alignItems:"center",justifyContent:"center"}}>
@@ -4266,14 +4287,15 @@ export default function App(){
           try{await sbDeleteSubOption(config.url,config.key,id);setSubOptions(prev=>prev.filter(o=>o.id!==id));}
           catch(e){alert("削除失敗: "+e.message);}
         }
-        async function handleMoveSubOpt(siblings,idx,dir){
-          const j=idx+dir;
-          if(j<0||j>=siblings.length)return;
-          const a=siblings[idx],b=siblings[j];
+        async function handleDropSubOpt(siblings,fromIdx,toIdx){
+          const newSiblings=reorderArray(siblings,fromIdx,toIdx);
           try{
-            const savedA=await sbUpsertSubOption(config.url,config.key,{id:a.id,sort_order:b.sort_order});
-            const savedB=await sbUpsertSubOption(config.url,config.key,{id:b.id,sort_order:a.sort_order});
-            setSubOptions(prev=>prev.map(o=>o.id===savedA.id?savedA:o.id===savedB.id?savedB:o));
+            for(let i=0;i<newSiblings.length;i++){
+              const o=newSiblings[i];
+              if(o.sort_order===i)continue;
+              const saved=await sbUpsertSubOption(config.url,config.key,{id:o.id,sort_order:i});
+              setSubOptions(prev=>prev.map(x=>x.id===saved.id?saved:x));
+            }
           }catch(e){alert("並び替え失敗: "+e.message);}
         }
         async function handleUploadSubOptImage(opt,file){
@@ -4348,14 +4370,11 @@ export default function App(){
                             const l3Opts=getChildOpts(field,l2.value);
                             return(
                               <div key={l2.id} style={{marginLeft:16,marginBottom:6}}>
-                                <div {...dropZoneHandlers(file=>handleUploadSubOptImage(l2,file))} style={{display:"flex",alignItems:"center",gap:8,padding:"6px 10px",background:"#f0f4ff",borderRadius:6,border:"1px dashed #c8d4f0"}}>
+                                <div {...dropRowHandlers(l2idx,(from,to)=>handleDropSubOpt(l2Opts,from,to))} style={{display:"flex",alignItems:"center",gap:8,padding:"6px 10px",background:"#f0f4ff",borderRadius:6,border:"1px dashed #c8d4f0"}}>
                                   {/* 並び替え */}
-                                  <div style={{display:"flex",flexDirection:"column",gap:1}}>
-                                    <button onClick={()=>handleMoveSubOpt(l2Opts,l2idx,-1)} disabled={l2idx===0} title="上へ" style={{padding:"0 4px",border:"1px solid #b8c8e8",borderRadius:3,background:l2idx===0?"#f0f0f0":"white",cursor:l2idx===0?"default":"pointer",fontSize:9,color:l2idx===0?"#bbb":"#1e3a5f",lineHeight:1.4}}>▲</button>
-                                    <button onClick={()=>handleMoveSubOpt(l2Opts,l2idx,1)} disabled={l2idx===l2Opts.length-1} title="下へ" style={{padding:"0 4px",border:"1px solid #b8c8e8",borderRadius:3,background:l2idx===l2Opts.length-1?"#f0f0f0":"white",cursor:l2idx===l2Opts.length-1?"default":"pointer",fontSize:9,color:l2idx===l2Opts.length-1?"#bbb":"#1e3a5f",lineHeight:1.4}}>▼</button>
-                                  </div>
-                                  {/* サムネイル */}
-                                  <div style={{width:48,height:36,borderRadius:4,overflow:"hidden",flexShrink:0,background:"#d8e4f8",display:"flex",alignItems:"center",justifyContent:"center"}}>
+                                  <div {...dragHandleProps(l2idx)} title="ドラッグで並び替え" style={{fontSize:16,color:"#1e3a5f",cursor:"grab",userSelect:"none",flexShrink:0}}>⠿</div>
+                                  {/* サムネイル（クリック or ドラッグ&ドロップで画像設定） */}
+                                  <div {...dropZoneHandlers(file=>handleUploadSubOptImage(l2,file))} style={{width:48,height:36,borderRadius:4,overflow:"hidden",flexShrink:0,background:"#d8e4f8",display:"flex",alignItems:"center",justifyContent:"center"}}>
                                     {l2.image_url?<img src={l2.image_url} style={{width:"100%",height:"100%",objectFit:"cover"}} onError={e=>e.currentTarget.style.display="none"}/>:<span style={{fontSize:16}}>📷</span>}
                                   </div>
                                   <div style={{flex:1,fontSize:12}}>
@@ -4372,12 +4391,9 @@ export default function App(){
                                   <button onClick={()=>handleDeleteSubOpt(l2.id)} style={{padding:"2px 8px",border:"1px solid #f5c6cb",borderRadius:4,background:"#fff5f5",color:"#c0392b",cursor:"pointer",fontSize:10}}>削除</button>
                                 </div>
                                 {l3Opts.map((l3,l3idx)=>(
-                                  <div key={l3.id} {...dropZoneHandlers(file=>handleUploadSubOptImage(l3,file))} style={{marginLeft:24,marginTop:4,display:"flex",alignItems:"center",gap:8,padding:"5px 10px",background:"#fafafa",borderRadius:6,border:"1px dashed #e8e8e8"}}>
-                                    <div style={{display:"flex",flexDirection:"column",gap:1}}>
-                                      <button onClick={()=>handleMoveSubOpt(l3Opts,l3idx,-1)} disabled={l3idx===0} title="上へ" style={{padding:"0 4px",border:"1px solid #ddd",borderRadius:3,background:l3idx===0?"#f0f0f0":"white",cursor:l3idx===0?"default":"pointer",fontSize:9,color:l3idx===0?"#bbb":"#555",lineHeight:1.4}}>▲</button>
-                                      <button onClick={()=>handleMoveSubOpt(l3Opts,l3idx,1)} disabled={l3idx===l3Opts.length-1} title="下へ" style={{padding:"0 4px",border:"1px solid #ddd",borderRadius:3,background:l3idx===l3Opts.length-1?"#f0f0f0":"white",cursor:l3idx===l3Opts.length-1?"default":"pointer",fontSize:9,color:l3idx===l3Opts.length-1?"#bbb":"#555",lineHeight:1.4}}>▼</button>
-                                    </div>
-                                    <div style={{width:40,height:30,borderRadius:4,overflow:"hidden",flexShrink:0,background:"#eee",display:"flex",alignItems:"center",justifyContent:"center"}}>
+                                  <div key={l3.id} {...dropRowHandlers(l3idx,(from,to)=>handleDropSubOpt(l3Opts,from,to))} style={{marginLeft:24,marginTop:4,display:"flex",alignItems:"center",gap:8,padding:"5px 10px",background:"#fafafa",borderRadius:6,border:"1px dashed #e8e8e8"}}>
+                                    <div {...dragHandleProps(l3idx)} title="ドラッグで並び替え" style={{fontSize:14,color:"#555",cursor:"grab",userSelect:"none",flexShrink:0}}>⠿</div>
+                                    <div {...dropZoneHandlers(file=>handleUploadSubOptImage(l3,file))} style={{width:40,height:30,borderRadius:4,overflow:"hidden",flexShrink:0,background:"#eee",display:"flex",alignItems:"center",justifyContent:"center"}}>
                                       {l3.image_url?<img src={l3.image_url} style={{width:"100%",height:"100%",objectFit:"cover"}} onError={e=>e.currentTarget.style.display="none"}/>:<span style={{fontSize:13}}>📷</span>}
                                     </div>
                                     <div style={{flex:1,fontSize:11}}>
@@ -4445,12 +4461,8 @@ export default function App(){
             setFieldConfigs(prev=>{const next=prev.filter(c=>c.field_key!==f.key);return[...next,saved];});
           }
         }
-        async function handleMoveField(idx,dir){
-          const j=idx+dir;
-          if(j<0||j>=list.length)return;
-          const newList=[...list];
-          [newList[idx],newList[j]]=[newList[j],newList[idx]];
-          try{await persistFieldOrder(newList);}catch(e){alert("並び替え失敗: "+e.message);}
+        async function handleDropField(fromIdx,toIdx){
+          try{await persistFieldOrder(reorderArray(list,fromIdx,toIdx));}catch(e){alert("並び替え失敗: "+e.message);}
         }
         async function handleToggleField(f){
           try{
@@ -4490,12 +4502,8 @@ export default function App(){
             setSectionConfigs(prev=>{const next=prev.filter(c=>c.section_key!==s.key);return[...next,saved];});
           }
         }
-        async function handleMoveSection(idx,dir){
-          const j=idx+dir;
-          if(j<0||j>=sectionList.length)return;
-          const newList=[...sectionList];
-          [newList[idx],newList[j]]=[newList[j],newList[idx]];
-          try{await persistSectionOrder(newList);}catch(e){alert("並び替え失敗: "+e.message);}
+        async function handleDropSection(fromIdx,toIdx){
+          try{await persistSectionOrder(reorderArray(sectionList,fromIdx,toIdx));}catch(e){alert("並び替え失敗: "+e.message);}
         }
         async function handleToggleSection(s){
           try{
@@ -4509,28 +4517,22 @@ export default function App(){
             <button onClick={()=>setView("admin")} style={{background:"none",border:"none",cursor:"pointer",color:"#8a7a6a",fontSize:13,padding:0,marginBottom:4}}>← 管理画面へ戻る</button>
             <h2 style={{margin:"0 0 10px",fontSize:19}}>📋 項目の並び順・表示設定</h2>
             <h3 style={{margin:"0 0 8px",fontSize:15}}>事例編集フォームのセクション見出しの順番</h3>
-            <p style={{fontSize:12,color:"#6a5a4a",marginTop:0,marginBottom:12}}>事例編集フォームの「🔧 設備仕様」内にある大枠のセクション（キッチン・水回り／内外装仕様／外観ディテール…）の並び順・表示/非表示です。▲▼で並び替えできます。</p>
+            <p style={{fontSize:12,color:"#6a5a4a",marginTop:0,marginBottom:12}}>事例編集フォームの「🔧 設備仕様」内にある大枠のセクション（キッチン・水回り／内外装仕様／外観ディテール…）の並び順・表示/非表示です。「⠿」を掴んで上下にドラッグすると、好きな位置に動かせます。</p>
             <div style={{background:"white",border:"1px solid #e8e2d8",borderRadius:10,overflow:"hidden",marginBottom:28}}>
               {sectionList.map((s,idx)=>(
-                <div key={s.key} style={{display:"flex",alignItems:"center",gap:10,padding:"10px 16px",borderBottom:idx<sectionList.length-1?"1px solid #f0ebe0":"none",background:s.enabled===false?"#f7f5f2":"white",opacity:s.enabled===false?0.65:1}}>
-                  <div style={{display:"flex",flexDirection:"column",gap:2}}>
-                    <button onClick={()=>handleMoveSection(idx,-1)} disabled={idx===0} style={{padding:"1px 7px",border:"1px solid #d4cfc5",borderRadius:4,background:idx===0?"#f0f0f0":"white",cursor:idx===0?"default":"pointer",fontSize:11,color:idx===0?"#bbb":"#5a4a3a"}}>▲</button>
-                    <button onClick={()=>handleMoveSection(idx,1)} disabled={idx===sectionList.length-1} style={{padding:"1px 7px",border:"1px solid #d4cfc5",borderRadius:4,background:idx===sectionList.length-1?"#f0f0f0":"white",cursor:idx===sectionList.length-1?"default":"pointer",fontSize:11,color:idx===sectionList.length-1?"#bbb":"#5a4a3a"}}>▼</button>
-                  </div>
+                <div key={s.key} {...dropRowHandlers(idx,handleDropSection)} style={{display:"flex",alignItems:"center",gap:10,padding:"10px 16px",borderBottom:idx<sectionList.length-1?"1px solid #f0ebe0":"none",background:s.enabled===false?"#f7f5f2":"white",opacity:s.enabled===false?0.65:1}}>
+                  <div {...dragHandleProps(idx)} style={{fontSize:18,color:"#a89a8a",lineHeight:1,userSelect:"none",cursor:"grab"}}>⠿</div>
                   <div style={{flex:1,fontSize:13,fontWeight:600,color:"#3a3028"}}>{s.title}</div>
                   <button onClick={()=>handleToggleSection(s)} style={{padding:"5px 12px",border:`1px solid ${s.enabled===false?"#d4cfc5":"#b8d8c8"}`,borderRadius:20,background:s.enabled===false?"#f0f0f0":"#eafaf0",color:s.enabled===false?"#888":"#1e7c3f",cursor:"pointer",fontSize:11,fontWeight:600,whiteSpace:"nowrap"}}>{s.enabled===false?"非表示中":"表示中"}</button>
                 </div>
               ))}
             </div>
             <h3 style={{margin:"0 0 8px",fontSize:15}}>お客様向け仕様選択ウィザードの項目の順番</h3>
-            <p style={{fontSize:12,color:"#6a5a4a",marginTop:0,marginBottom:18}}>お客様向け仕様選択ウィザードに出す項目の順番（打ち合わせで案内する順番）・表示/非表示・追加/削除を設定します。▲▼で並び替え、トグルで非表示、＋で新しいカテゴリを追加できます。</p>
+            <p style={{fontSize:12,color:"#6a5a4a",marginTop:0,marginBottom:18}}>お客様向け仕様選択ウィザードに出す項目の順番（打ち合わせで案内する順番）・表示/非表示・追加/削除を設定します。「⠿」を掴んで上下にドラッグすると好きな位置に動かせます。トグルで非表示、＋で新しいカテゴリを追加できます。</p>
             <div style={{background:"white",border:"1px solid #e8e2d8",borderRadius:10,overflow:"hidden",marginBottom:20}}>
               {list.map((f,idx)=>(
-                <div key={f.key} style={{display:"flex",alignItems:"center",gap:10,padding:"10px 16px",borderBottom:idx<list.length-1?"1px solid #f0ebe0":"none",background:f.enabled===false?"#f7f5f2":"white",opacity:f.enabled===false?0.65:1}}>
-                  <div style={{display:"flex",flexDirection:"column",gap:2}}>
-                    <button onClick={()=>handleMoveField(idx,-1)} disabled={idx===0} style={{padding:"1px 7px",border:"1px solid #d4cfc5",borderRadius:4,background:idx===0?"#f0f0f0":"white",cursor:idx===0?"default":"pointer",fontSize:11,color:idx===0?"#bbb":"#5a4a3a"}}>▲</button>
-                    <button onClick={()=>handleMoveField(idx,1)} disabled={idx===list.length-1} style={{padding:"1px 7px",border:"1px solid #d4cfc5",borderRadius:4,background:idx===list.length-1?"#f0f0f0":"white",cursor:idx===list.length-1?"default":"pointer",fontSize:11,color:idx===list.length-1?"#bbb":"#5a4a3a"}}>▼</button>
-                  </div>
+                <div key={f.key} {...dropRowHandlers(idx,handleDropField)} style={{display:"flex",alignItems:"center",gap:10,padding:"10px 16px",borderBottom:idx<list.length-1?"1px solid #f0ebe0":"none",background:f.enabled===false?"#f7f5f2":"white",opacity:f.enabled===false?0.65:1}}>
+                  <div {...dragHandleProps(idx)} style={{fontSize:18,color:"#a89a8a",lineHeight:1,userSelect:"none",cursor:"grab"}}>⠿</div>
                   <div style={{flex:1}}>
                     <div style={{fontSize:13,fontWeight:600,color:"#3a3028"}}>{f.label}{f.is_custom&&<span style={{marginLeft:6,fontSize:10,background:"#eafaf0",color:"#1e7c3f",padding:"1px 6px",borderRadius:4}}>追加項目</span>}</div>
                     <div style={{fontSize:10,color:"#a89a8a"}}>{f.key}</div>
