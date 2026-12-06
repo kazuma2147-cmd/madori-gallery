@@ -3183,7 +3183,7 @@ export default function App(){
                               <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:6,gap:4}}>
                                 {editingOptKey===k?(
                                   <div style={{display:"flex",gap:4,flex:1,alignItems:"center"}}>
-                                    <input autoFocus value={editOptDraft} onChange={e=>setEditOptDraft(e.target.value)} onKeyDown={e=>{if(e.key==="Enter")renameOpt(key,o);if(e.key==="Escape")setEditingOptKey("");}} style={{flex:1,fontSize:12,padding:"3px 6px",border:"1px solid #3a5a8a",borderRadius:4,minWidth:0}}/>
+                                    <input autoFocus value={editOptDraft} onChange={e=>setEditOptDraft(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&!e.nativeEvent.isComposing)renameOpt(key,o);if(e.key==="Escape")setEditingOptKey("");}} style={{flex:1,fontSize:12,padding:"3px 6px",border:"1px solid #3a5a8a",borderRadius:4,minWidth:0}}/>
                                     <button onClick={()=>renameOpt(key,o)} disabled={specPriceSaving[k]} style={{fontSize:11,padding:"3px 8px",border:"none",borderRadius:4,background:"#3a5a8a",color:"white",cursor:"pointer",flexShrink:0}}>✓</button>
                                     <button onClick={()=>setEditingOptKey("")} style={{fontSize:11,padding:"3px 8px",border:"1px solid #d4cfc5",borderRadius:4,background:"white",cursor:"pointer",flexShrink:0}}>✕</button>
                                   </div>
@@ -3244,7 +3244,7 @@ export default function App(){
                       </div>
                       <div style={{flex:"1 1 180px"}}>
                         <div style={{fontSize:11,color:"#6a5a4a",marginBottom:4}}>オプション名（メーカー名など）</div>
-                        <input value={newOptValue} onChange={e=>setNewOptValue(e.target.value)} onKeyDown={e=>{if(e.key==="Enter")addNewOpt();}} placeholder="例：パナソニック" style={{width:"100%",padding:"8px",border:"1px solid #d4cfc5",borderRadius:6,fontSize:12,boxSizing:"border-box"}}/>
+                        <input value={newOptValue} onChange={e=>setNewOptValue(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&!e.nativeEvent.isComposing)addNewOpt();}} placeholder="例：パナソニック" style={{width:"100%",padding:"8px",border:"1px solid #d4cfc5",borderRadius:6,fontSize:12,boxSizing:"border-box"}}/>
                       </div>
                       <button onClick={addNewOpt} disabled={newOptAdding||!newOptField||!newOptValue.trim()} style={{padding:"8px 20px",background:newOptAdding||!newOptField||!newOptValue.trim()?"#aaa":"#c9a96e",color:"white",border:"none",borderRadius:6,fontSize:13,cursor:newOptAdding||!newOptField||!newOptValue.trim()?"not-allowed":"pointer",fontWeight:700,whiteSpace:"nowrap"}}>
                         {newOptAdding?"追加中…":"追加する"}
