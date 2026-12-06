@@ -203,12 +203,41 @@ function parseBudget(str) {
 }
 function matchBudget(b,f){if(!f||!b)return true;const[a,c]=parseBudget(b),[d,e]=parseBudget(f);return a<=e&&c>=d;}
 
+// アップロード画像が大きすぎて表示枠からはみ出さないよう、長辺を上限内に自動縮小する（アスペクト比は維持）
+function resizeImageFile(file,maxDim=1600,quality=0.85){
+  return new Promise(resolve=>{
+    if(!file||!file.type||!file.type.startsWith("image/")||file.type==="image/svg+xml"){resolve(file);return;}
+    const url=URL.createObjectURL(file);
+    const img=new Image();
+    img.onload=()=>{
+      URL.revokeObjectURL(url);
+      const{width,height}=img;
+      if(width<=maxDim&&height<=maxDim){resolve(file);return;}
+      const scale=Math.min(maxDim/width,maxDim/height);
+      const w=Math.max(1,Math.round(width*scale));
+      const h=Math.max(1,Math.round(height*scale));
+      const canvas=document.createElement("canvas");
+      canvas.width=w;canvas.height=h;
+      const ctx=canvas.getContext("2d");
+      ctx.drawImage(img,0,0,w,h);
+      const outType=file.type==="image/png"||file.type==="image/webp"?file.type:"image/jpeg";
+      canvas.toBlob(blob=>{
+        if(!blob){resolve(file);return;}
+        const extMap={"image/png":"png","image/webp":"webp","image/jpeg":"jpg"};
+        const newName=file.name.replace(/\.[^.]+$/,"")+"."+extMap[outType];
+        resolve(new File([blob],newName,{type:outType}));
+      },outType,quality);
+    };
+    img.onerror=()=>{URL.revokeObjectURL(url);resolve(file);};
+    img.src=url;
+  });
+}
 function sbHeaders(key,extra={}){return{"apikey":key,"Authorization":`Bearer ${key}`,"Content-Type":"application/json","Prefer":"return=representation",...extra};}
 async function sbGetCases(url,key){const r=await fetch(`${url}/rest/v1/cases?select=*&order=id.asc`,{headers:sbHeaders(key)});if(!r.ok)throw new Error(`取得失敗: ${r.status}`);return(await r.json()).map(r=>({...r.data,_sbId:r.id}));}
 async function sbInsertCase(url,key,d){const{_sbId,...data}=d;const r=await fetch(`${url}/rest/v1/cases`,{method:"POST",headers:sbHeaders(key),body:JSON.stringify({data})});if(!r.ok)throw new Error(`追加失敗: ${r.status}`);const rows=await r.json();return{...rows[0].data,_sbId:rows[0].id};}
 async function sbUpdateCase(url,key,id,d){const{_sbId,...data}=d;const r=await fetch(`${url}/rest/v1/cases?id=eq.${id}`,{method:"PATCH",headers:sbHeaders(key),body:JSON.stringify({data})});if(!r.ok)throw new Error(`更新失敗: ${r.status}`);const rows=await r.json();return{...rows[0].data,_sbId:rows[0].id};}
 async function sbDeleteCase(url,key,id){const r=await fetch(`${url}/rest/v1/cases?id=eq.${id}`,{method:"DELETE",headers:sbHeaders(key,{"Prefer":"return=minimal"})});if(!r.ok)throw new Error(`削除失敗: ${r.status}`);}
-async function sbUploadImage(url,key,file){const ext=file.name.split(".").pop();const fn=`${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;const r=await fetch(`${url}/storage/v1/object/case-images/${fn}`,{method:"POST",headers:{"apikey":key,"Authorization":`Bearer ${key}`,"Content-Type":file.type,"x-upsert":"true"},body:file});if(!r.ok)throw new Error(`画像アップ失敗: ${r.status}`);return`${url}/storage/v1/object/public/case-images/${fn}`;}
+async function sbUploadImage(url,key,file){file=await resizeImageFile(file);const ext=file.name.split(".").pop();const fn=`${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;const r=await fetch(`${url}/storage/v1/object/case-images/${fn}`,{method:"POST",headers:{"apikey":key,"Authorization":`Bearer ${key}`,"Content-Type":file.type,"x-upsert":"true"},body:file});if(!r.ok)throw new Error(`画像アップ失敗: ${r.status}`);return`${url}/storage/v1/object/public/case-images/${fn}`;}
 async function sbTestConnection(url,key){let r;try{r=await fetch(`${url}/rest/v1/cases?select=id&limit=1`,{headers:sbHeaders(key)});}catch(e){throw new Error(`ネットワークエラー: ${e.message}`);}if(r.status===401)throw new Error("認証エラー");if(!r.ok)throw new Error(`エラー ${r.status}`);return true;}
 
 // ── 金額管理 DB関数 ──────────────────────────────────────────
@@ -3097,6 +3126,7 @@ export default function App(){
               const k=`${field}__${val}`;
               setSpecImgUploading(k);
               try{
+                file=await resizeImageFile(file);
                 const ext=file.name.split(".").pop()||"jpg";
                 const filename=`spec_${field}_${val}.${ext}`.replace(/[^\w.\-]/g,"_");
                 const upRes=await fetch(`${config.url}/storage/v1/object/case-images/theme-images/${filename}`,{
@@ -4407,6 +4437,7 @@ export default function App(){
         async function handleUploadSubOptImage(opt,file){
           setSubOptImgUploading(opt.id);
           try{
+            file=await resizeImageFile(file);
             const ext=file.name.split(".").pop()||"jpg";
             const filename=`spec_${opt.spec_field}_id${opt.id}.${ext}`;
             const upRes=await fetch(`${config.url}/storage/v1/object/case-images/spec-images/${filename}`,{
