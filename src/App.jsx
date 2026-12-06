@@ -3061,6 +3061,18 @@ export default function App(){
               }catch(e){alert("保存失敗: "+e.message);}
               finally{setSpecPriceSaving(s=>({...s,[k]:false}));}
             }
+            async function setStandard(field,val){
+              const k=`${field}__${val}`;
+              const entry=localPrices[k]||{price:"0",note:""};
+              setSpecPriceSaving(s=>({...s,[k]:true}));
+              try{
+                const item={spec_field:field,spec_value:val,price:0,note:entry.note||"",...(entry.id?{id:entry.id}:{})};
+                const saved=await sbUpsertSpecPrice(config.url,config.key,item);
+                setLocalPrices(p=>({...p,[k]:{price:"0",id:saved.id,note:saved.note||"",image_url:saved.image_url||"",forceOption:false}}));
+                setSpecPrices(prev=>{const next=prev.filter(p=>!(p.spec_field===field&&p.spec_value===val));return[...next,saved];});
+              }catch(e){alert("保存失敗: "+e.message);}
+              finally{setSpecPriceSaving(s=>({...s,[k]:false}));}
+            }
             async function addNewOpt(){
               const field=newOptField.trim();const val=newOptValue.trim();
               if(!field||!val)return;
@@ -3131,11 +3143,24 @@ export default function App(){
                                 </label>
                                 <span style={{fontSize:9,color:"#a89a8a"}}>またはドラッグ&ドロップ</span>
                               </div>
-                              <div style={{display:"flex",gap:6,alignItems:"center",marginBottom:6}}>
-                                <input type="number" placeholder="0" value={entry.price} onChange={e=>setLocalPrices(p=>({...p,[k]:{...entry,price:e.target.value}}))} style={{width:110,padding:"5px 8px",border:"1px solid #d4cfc5",borderRadius:5,fontSize:12}} />
-                                <span style={{fontSize:11,color:"#8a7a6a"}}>円</span>
-                                <button onClick={()=>saveOne(key,opt)} disabled={specPriceSaving[k]} style={{padding:"4px 12px",background:specPriceSaving[k]?"#aaa":"#3a5a8a",color:"white",border:"none",borderRadius:5,fontSize:12,cursor:specPriceSaving[k]?"not-allowed":"pointer"}}>{specPriceSaving[k]?"…":"保存"}</button>
-                              </div>
+                              {(()=>{
+                                const optionMode=!!entry.forceOption||(Number(entry.price)||0)!==0;
+                                return(
+                                  <>
+                                    <div style={{display:"flex",gap:6,marginBottom:6}}>
+                                      <button onClick={()=>setStandard(key,opt)} disabled={specPriceSaving[k]} style={{flex:1,padding:"5px 8px",border:!optionMode?"1px solid #1e7c3f":"1px solid #d4cfc5",borderRadius:5,background:!optionMode?"#1e7c3f":"white",color:!optionMode?"white":"#6a5a4a",cursor:specPriceSaving[k]?"not-allowed":"pointer",fontSize:11,fontWeight:700}}>標準</button>
+                                      <button onClick={()=>setLocalPrices(p=>({...p,[k]:{...entry,forceOption:true}}))} disabled={specPriceSaving[k]} style={{flex:1,padding:"5px 8px",border:optionMode?"1px solid #c65a00":"1px solid #d4cfc5",borderRadius:5,background:optionMode?"#c65a00":"white",color:optionMode?"white":"#6a5a4a",cursor:specPriceSaving[k]?"not-allowed":"pointer",fontSize:11,fontWeight:700}}>オプション</button>
+                                    </div>
+                                    {optionMode&&(
+                                      <div style={{display:"flex",gap:6,alignItems:"center",marginBottom:6}}>
+                                        <input type="number" placeholder="0" value={entry.price} onChange={e=>setLocalPrices(p=>({...p,[k]:{...entry,price:e.target.value,forceOption:true}}))} style={{width:110,padding:"5px 8px",border:"1px solid #d4cfc5",borderRadius:5,fontSize:12}} />
+                                        <span style={{fontSize:11,color:"#8a7a6a"}}>円</span>
+                                        <button onClick={()=>saveOne(key,opt)} disabled={specPriceSaving[k]} style={{padding:"4px 12px",background:specPriceSaving[k]?"#aaa":"#3a5a8a",color:"white",border:"none",borderRadius:5,fontSize:12,cursor:specPriceSaving[k]?"not-allowed":"pointer"}}>{specPriceSaving[k]?"…":"保存"}</button>
+                                      </div>
+                                    )}
+                                  </>
+                                );
+                              })()}
                               <button onClick={()=>{setSubOptAdminField(key);setSubOptForm(f=>({...f,spec_field:key,parent_value:opt}));setSpecPriceAdminOpen(false);setView("subOptionAdmin");}} style={{width:"100%",padding:"5px 8px",border:"1px solid #d8cdf0",borderRadius:5,background:"#f5f0fc",color:"#5a3a8a",cursor:"pointer",fontSize:11,fontWeight:600,marginBottom:6}}>🔧 「{opt}」のテーマ違い・シリーズを追加</button>
                               <div style={{display:"flex",gap:6}}>
                                 <button onClick={()=>handleToggleHidden(key,o)} style={{flex:1,padding:"4px 8px",border:"1px solid #d4cfc5",borderRadius:4,background:"white",color:"#6a5a4a",cursor:"pointer",fontSize:10}}>{o.hidden?"再表示する":"非表示にする"}</button>
