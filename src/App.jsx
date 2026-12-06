@@ -3230,7 +3230,7 @@ export default function App(){
                               </div>
                               <div {...dropZoneHandlers(file=>handleUploadSpecImage(key,opt,file))} style={{display:"flex",gap:8,alignItems:"center",marginBottom:6,padding:"4px 6px",border:"1px dashed #cfc4b4",borderRadius:6}}>
                                 <div style={{width:44,height:32,borderRadius:4,overflow:"hidden",flexShrink:0,background:"#eee",display:"flex",alignItems:"center",justifyContent:"center"}}>
-                                  {entry.image_url?<img src={entry.image_url} style={{width:"100%",height:"100%",objectFit:"cover"}} onError={e=>e.currentTarget.style.display="none"}/>:<span style={{fontSize:14}}>📷</span>}
+                                  {entry.image_url?<img src={entry.image_url} style={{width:"100%",height:"100%",objectFit:opt==="FourS"?"contain":"cover"}} onError={e=>e.currentTarget.style.display="none"}/>:<span style={{fontSize:14}}>📷</span>}
                                 </div>
                                 <label style={{padding:"3px 8px",border:"1px solid #d4cfc5",borderRadius:4,background:"white",color:"#5a4a3a",cursor:specImgUploading===k?"not-allowed":"pointer",fontSize:10,whiteSpace:"nowrap"}}>
                                   {specImgUploading===k?"⏳":"画像を選ぶ"}
@@ -4302,7 +4302,7 @@ export default function App(){
                     <div key={card.value} onClick={()=>selectCard(card.value)} style={{borderRadius:14,overflow:"hidden",border:`3px solid ${card.isSelected?V.accent:"transparent"}`,boxShadow:card.isSelected?"0 0 0 1px "+V.accent+",0 4px 20px rgba(42,95,168,.18)":"0 2px 8px rgba(0,0,0,.08)",cursor:"pointer",background:V.card,transition:"box-shadow .15s,border-color .15s",position:"relative"}}>
                       {/* 画像 or カラーブロック */}
                       <div style={{height:imgH,position:"relative",overflow:"hidden",background:card.imageUrl?"#e8ecf0":cardGrad(card.value),display:"flex",alignItems:"center",justifyContent:"center"}}>
-                        {card.imageUrl&&<img src={card.imageUrl} alt={card.label} style={{width:"100%",height:"100%",objectFit:"cover",position:"absolute",inset:0}} onError={e=>{e.currentTarget.style.display="none";}}/>}
+                        {card.imageUrl&&<img src={card.imageUrl} alt={card.label} style={{width:"100%",height:"100%",objectFit:card.value==="FourS"?"contain":"cover",position:"absolute",inset:0}} onError={e=>{e.currentTarget.style.display="none";}}/>}
                         {!card.imageUrl&&<span style={{fontSize:isMobile?28:36,opacity:.85,filter:"drop-shadow(0 2px 4px rgba(0,0,0,.3))",position:"relative",zIndex:1}}>{emoji}</span>}
                         {card.isSelected&&(
                           <div style={{position:"absolute",top:8,right:8,width:28,height:28,borderRadius:"50%",background:V.accent,display:"flex",alignItems:"center",justifyContent:"center",fontSize:14,color:"white",fontWeight:700,zIndex:2,boxShadow:"0 2px 6px rgba(0,0,0,.3)"}}>✓</div>
