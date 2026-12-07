@@ -90,12 +90,12 @@ const BUILTIN_SPEC_FIELDS = [
 // 組み込み項目＋管理画面で設定した表示順・ラベル・表示/非表示・追加項目をマージする
 function mergedFieldDefs(fieldConfigs){
   const byKey={};
-  BUILTIN_SPEC_FIELDS.forEach((f,i)=>{byKey[f.key]={...f,sort_order:i*10,enabled:true,is_custom:false};});
+  BUILTIN_SPEC_FIELDS.forEach((f,i)=>{byKey[f.key]={...f,sort_order:i*10,enabled:true,is_custom:false,isMenu:false};});
   (fieldConfigs||[]).forEach(c=>{
     if(byKey[c.field_key]){
-      byKey[c.field_key]={...byKey[c.field_key],label:c.label||byKey[c.field_key].label,q:c.question||byKey[c.field_key].q,sort_order:c.sort_order,enabled:c.enabled!==false,_configId:c.id};
+      byKey[c.field_key]={...byKey[c.field_key],label:c.label||byKey[c.field_key].label,q:c.question||byKey[c.field_key].q,sort_order:c.sort_order,enabled:c.enabled!==false,_configId:c.id,isMenu:!!c.is_menu};
     }else{
-      byKey[c.field_key]={key:c.field_key,label:c.label||c.field_key,q:c.question||`${c.label||c.field_key}を選んでください`,sort_order:c.sort_order,enabled:c.enabled!==false,is_custom:true,_configId:c.id};
+      byKey[c.field_key]={key:c.field_key,label:c.label||c.field_key,q:c.question||`${c.label||c.field_key}を選んでください`,sort_order:c.sort_order,enabled:c.enabled!==false,is_custom:true,_configId:c.id,isMenu:!!c.is_menu};
     }
   });
   return Object.values(byKey).sort((a,b)=>a.sort_order-b.sort_order||a.key.localeCompare(b.key));
@@ -2551,6 +2551,7 @@ export default function App(){
   const [localPrices,setLocalPrices]=useState({});
   const [specSelectTab,setSpecSelectTab]=useState(0);
   const [wizardLevel,setWizardLevel]=useState(0);
+  const [menuCategory,setMenuCategory]=useState(null);
   const [newOptField,setNewOptField]=useState("");
   const [newOptValue,setNewOptValue]=useState("");
   const [newOptAdding,setNewOptAdding]=useState(false);
@@ -3746,7 +3747,7 @@ export default function App(){
               <div style={{display:"flex",gap:10,alignItems:"center"}}>
                 <button onClick={e=>toggleFav(c._sbId,e)} style={{width:36,height:36,borderRadius:"50%",border:`1px solid ${V.border}`,background:V.card,cursor:"pointer",fontSize:18,color:isFav?"#e05050":"#ccc",display:"flex",alignItems:"center",justifyContent:"center"}}>{isFav?"♥":"♡"}</button>
                 <button onClick={()=>{setPdfSelectModal(c);}} style={{padding:"8px 16px",background:V.primary,color:"white",border:"none",borderRadius:4,fontSize:13,fontWeight:600,cursor:"pointer",fontFamily:SANS}}>📄 プレゼン資料</button>
-                <button onClick={()=>{setCustomerSpecs({...(c.specs||{})});setSpecSelectTab(0);setWizardLevel(0);setView("specSelect");window.scrollTo(0,0);}} style={{padding:"8px 16px",background:"#1e7c3f",color:"white",border:"none",borderRadius:4,fontSize:13,fontWeight:600,cursor:"pointer",fontFamily:SANS}}>📋 お見積りページへ</button>
+                <button onClick={()=>{setCustomerSpecs({...(c.specs||{})});setSpecSelectTab(0);setWizardLevel(0);setMenuCategory(null);setView("specSelect");window.scrollTo(0,0);}} style={{padding:"8px 16px",background:"#1e7c3f",color:"white",border:"none",borderRadius:4,fontSize:13,fontWeight:600,cursor:"pointer",fontFamily:SANS}}>📋 お見積りページへ</button>
                 <button onClick={()=>{setView("gallery");setSelected(null);window.scrollTo(0,0);}} style={{padding:"8px 16px",border:`1px solid ${V.border}`,borderRadius:4,background:V.card,cursor:"pointer",fontSize:13,color:V.muted,fontFamily:SANS}}>← 一覧へ戻る</button>
               </div>
             </div>
@@ -4075,7 +4076,7 @@ export default function App(){
         const SERIF="'Noto Serif JP',Georgia,'Times New Roman',serif";
 
         // 項目の並び順・表示/非表示・追加項目は管理画面（項目の並び替え）で設定可能
-        const ALL_FIELDS=visibleFieldDefs(fieldConfigs).map(f=>({key:f.key,label:f.label,q:f.q,opts:BUILTIN_SPEC_FIELDS.find(b=>b.key===f.key)?.opts}));
+        const ALL_FIELDS=visibleFieldDefs(fieldConfigs).map(f=>({key:f.key,label:f.label,q:f.q,opts:BUILTIN_SPEC_FIELDS.find(b=>b.key===f.key)?.opts,isMenu:!!f.isMenu}));
 
         const baseSpecs=c.specs||{};
         const cs=customerSpecs||{...baseSpecs};
@@ -4101,6 +4102,13 @@ export default function App(){
           const sub1=cs[fkey+"_sub1"]||"";
           const sub2=cs[fkey+"_sub2"]||"";
           const nextFi=fi+1;
+          if(field.isMenu&&lv===2){
+            if(menuCategory){setMenuCategory(null);return;}
+            // メニュー画面：カテゴリ未選択があっても次のフィールドへ進む
+            if(nextFi<ALL_FIELDS.length){setSpecSelectTab(nextFi);setWizardLevel(0);window.scrollTo(0,0);}
+            else{setWizardLevel(99);window.scrollTo(0,0);}
+            return;
+          }
           if(lv===0){
             if(hasL2(fkey,cur)){setWizardLevel(1);window.scrollTo(0,0);return;}
           }else if(lv===1){
@@ -4118,6 +4126,7 @@ export default function App(){
           return 0;
         }
         function goPrev(){
+          if(field.isMenu&&lv===2&&menuCategory){setMenuCategory(null);window.scrollTo(0,0);return;}
           if(lv===3){setWizardLevel(2);window.scrollTo(0,0);return;}
           if(lv===2){setWizardLevel(1);window.scrollTo(0,0);return;}
           if(lv===1){setWizardLevel(0);window.scrollTo(0,0);return;}
@@ -4128,6 +4137,7 @@ export default function App(){
             const lCur=cs[lastF.key]||"";
             const lSub1=cs[lastF.key+"_sub1"]||"";
             const lSub2=cs[lastF.key+"_sub2"]||"";
+            setMenuCategory(null);
             setSpecSelectTab(lastFi);
             setWizardLevel(levelFor(lastF.key,lCur,lSub1,lSub2));
             window.scrollTo(0,0);return;
@@ -4138,6 +4148,7 @@ export default function App(){
           const pCur=cs[pf.key]||"";
           const pSub1=cs[pf.key+"_sub1"]||"";
           const pSub2=cs[pf.key+"_sub2"]||"";
+          setMenuCategory(null);
           setSpecSelectTab(prevFi);
           setWizardLevel(levelFor(pf.key,pCur,pSub1,pSub2));
           window.scrollTo(0,0);
@@ -4146,6 +4157,7 @@ export default function App(){
         // 価格計算
         const totalAdj=Object.keys(cs).reduce((sum,k)=>{
           if(k.endsWith("_sub1")||k.endsWith("_sub2")||k.endsWith("_sub3")){const val=cs[k];if(!val)return sum;const bf=k.replace(/_sub[123]$/,"");const opt=subOptions.find(o=>o.spec_field===bf&&o.value===val);return sum+(opt?opt.price_delta:0);}
+          if(k.endsWith("_cats")){const catsObj=cs[k]||{};const bf=k.slice(0,-5);return sum+Object.values(catsObj).reduce((s2,val)=>{if(!val)return s2;const opt=subOptions.find(o=>o.spec_field===bf&&o.value===val);return s2+(opt?opt.price_delta:0);},0);}
           const d=getDelta(k,cs[k]);return sum+(d||0);
         },0);
         const casePI=priceItems.filter(p=>p.display_client&&String(p.case_id)===String(c._sbId));
@@ -4195,6 +4207,8 @@ export default function App(){
                     {ALL_FIELDS.map(f=>{
                       const v=cs[f.key];if(!v)return null;
                       const s1=cs[f.key+"_sub1"];const s2=cs[f.key+"_sub2"];const s3=cs[f.key+"_sub3"];
+                      const catsObj=f.isMenu?(cs[f.key+"_cats"]||{}):{};
+                      const catEntries=Object.keys(catsObj).filter(k=>catsObj[k]);
                       const d=getDelta(f.key,v);const df=fmtD(d);
                       return(
                         <div key={f.key} style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",padding:"8px 0",borderBottom:`1px solid ${V.border}`}}>
@@ -4202,6 +4216,11 @@ export default function App(){
                             <div style={{fontSize:12,color:V.muted}}>{f.label}</div>
                             <div style={{fontSize:14,fontWeight:600,color:V.fg}}>{v}</div>
                             {s1&&<div style={{fontSize:12,color:V.muted,marginTop:2}}>シリーズ: {s1}{s2&&` / ${s2}`}{s3&&` / ${s3}`}</div>}
+                            {catEntries.map(catVal=>{
+                              const catOpt=subOptions.find(o=>o.spec_field===f.key&&o.value===catVal);
+                              const valOpt=subOptions.find(o=>o.spec_field===f.key&&o.parent_value===catVal&&o.value===catsObj[catVal]);
+                              return <div key={catVal} style={{fontSize:12,color:V.muted,marginTop:2}}>{catOpt?.label||catVal}：{valOpt?.label||catsObj[catVal]}</div>;
+                            })}
                           </div>
                           {df&&<span style={{fontSize:12,fontWeight:600,color:df.c,marginLeft:8,whiteSpace:"nowrap"}}>{df.t}</span>}
                         </div>
@@ -4211,7 +4230,7 @@ export default function App(){
                 )}
                 <div style={{display:"flex",gap:12,justifyContent:"center",flexWrap:"wrap"}}>
                   <button onClick={goPrev} style={{padding:"12px 28px",border:`1px solid ${V.border}`,borderRadius:8,background:V.card,cursor:"pointer",fontSize:14,color:V.muted,fontFamily:SANS}}>← 戻って修正</button>
-                  <button onClick={()=>{setSpecSelectTab(0);setWizardLevel(0);setCustomerSpecs({...baseSpecs});window.scrollTo(0,0);}} style={{padding:"12px 28px",border:`1px solid ${V.border}`,borderRadius:8,background:V.card,cursor:"pointer",fontSize:14,color:V.muted,fontFamily:SANS}}>最初からやり直す</button>
+                  <button onClick={()=>{setSpecSelectTab(0);setWizardLevel(0);setMenuCategory(null);setCustomerSpecs({...baseSpecs});window.scrollTo(0,0);}} style={{padding:"12px 28px",border:`1px solid ${V.border}`,borderRadius:8,background:V.card,cursor:"pointer",fontSize:14,color:V.muted,fontFamily:SANS}}>最初からやり直す</button>
                 </div>
                 <p style={{fontSize:11,color:V.muted,marginTop:24}}>※本価格は概算です。敷地条件・法規条件・施工条件により変動する場合があります。</p>
               </div>
@@ -4244,7 +4263,29 @@ export default function App(){
 
         let cards=[];
         let stepQ=field.q;
-        if(lv===0){
+        let menuMode=false;
+        let menuList=[];
+        let menuCategoryLabel=null;
+        if(field.isMenu&&lv===2){
+          const categories=subOptions.filter(o=>o.spec_field===field.key&&o.parent_value===currentSub1).sort((a,b)=>a.sort_order-b.sort_order);
+          if(!menuCategory){
+            stepQ=`「${currentSub1}」のカテゴリを選んでください`;
+            menuMode=true;
+            const catsObj=cs[field.key+"_cats"]||{};
+            menuList=categories.map(cat=>{
+              const chosenVal=catsObj[cat.value]||"";
+              const chosenOpt=chosenVal?subOptions.find(o=>o.spec_field===field.key&&o.parent_value===cat.value&&o.value===chosenVal):null;
+              return{value:cat.value,label:cat.label||cat.value,chosenLabel:chosenOpt?(chosenOpt.label||chosenOpt.value):"",imageUrl:chosenOpt?.image_url||cat.image_url||null};
+            });
+          }else{
+            const catOpt=categories.find(o=>o.value===menuCategory);
+            menuCategoryLabel=catOpt?(catOpt.label||catOpt.value):menuCategory;
+            stepQ=`「${menuCategoryLabel}」を選んでください`;
+            const chosenVal=(cs[field.key+"_cats"]||{})[menuCategory]||"";
+            const l4=subOptions.filter(o=>o.spec_field===field.key&&o.parent_value===menuCategory).sort((a,b)=>a.sort_order-b.sort_order);
+            cards=l4.map(o=>({value:o.value,label:o.label||o.value,isSelected:chosenVal===o.value,isBase:o.price_delta===0,delta:o.price_delta,rawDelta:true,imageUrl:o.image_url||null}));
+          }
+        }else if(lv===0){
           const opts=getOpts(field.key);
           cards=opts.map(opt=>({value:opt,label:opt,isSelected:currentVal===opt,isBase:(baseSpecs[field.key]||"")===opt,delta:getDelta(field.key,opt),rawDelta:false,isOption:getIsOption(field.key,opt),imageUrl:(L1_IMGS[field.key]||{})[opt]||specPrices.find(p=>p.spec_field===field.key&&p.spec_value===opt)?.image_url||null}));
         }else if(lv===1){
@@ -4268,11 +4309,21 @@ export default function App(){
 
         // カード選択ハンドラ
         function selectCard(val){
-          if(lv===0)setCustomerSpecs(prev=>({...(prev||cs),[field.key]:val,[field.key+"_sub1"]:"",[field.key+"_sub2"]:"",[field.key+"_sub3"]:""}));
-          else if(lv===1)setCustomerSpecs(prev=>({...(prev||cs),[field.key+"_sub1"]:val,[field.key+"_sub2"]:"",[field.key+"_sub3"]:""}));
+          if(field.isMenu&&lv===2&&menuCategory){
+            setCustomerSpecs(prev=>{
+              const base=prev||cs;
+              const catKey=field.key+"_cats";
+              return{...base,[catKey]:{...(base[catKey]||{}),[menuCategory]:val}};
+            });
+            setMenuCategory(null);
+            return;
+          }
+          if(lv===0)setCustomerSpecs(prev=>({...(prev||cs),[field.key]:val,[field.key+"_sub1"]:"",[field.key+"_sub2"]:"",[field.key+"_sub3"]:"",[field.key+"_cats"]:{}}));
+          else if(lv===1)setCustomerSpecs(prev=>({...(prev||cs),[field.key+"_sub1"]:val,[field.key+"_sub2"]:"",[field.key+"_sub3"]:"",[field.key+"_cats"]:{}}));
           else if(lv===2)setCustomerSpecs(prev=>({...(prev||cs),[field.key+"_sub2"]:val,[field.key+"_sub3"]:""}));
           else setCustomerSpecs(prev=>({...(prev||cs),[field.key+"_sub3"]:val}));
         }
+        function selectMenuCategory(catValue){setMenuCategory(catValue);window.scrollTo(0,0);}
 
         // カード列数：3列以上だとモバイルで小さすぎる
         const cols=isMobile?(cards.length<=2?"repeat(2,1fr)":"1fr"):(cards.length<=3?"repeat(3,1fr)":cards.length<=4?"repeat(2,1fr)":"repeat(3,1fr)");
@@ -4297,18 +4348,41 @@ export default function App(){
               <div style={{height:4,background:V.accent,width:`${progressPct}%`,transition:"width .3s ease"}}/>
             </div>
             <div style={{background:"#edf2f9",padding:"6px 24px",display:"flex",justifyContent:"space-between",alignItems:"center"}}>
-              <span style={{fontSize:11,color:V.muted}}>{field.label}{lv===1?" › シリーズ":lv===2?" › 詳細":lv===3?" › 色":""}</span>
+              <span style={{fontSize:11,color:V.muted}}>{field.label}{field.isMenu&&lv===2?(menuCategory?` › ${menuCategoryLabel}`:" › カテゴリ選択"):lv===1?" › シリーズ":lv===2?" › 詳細":lv===3?" › 色":""}</span>
               <span style={{fontSize:11,color:V.muted}}>{fi+1} / {totalSteps}</span>
             </div>
 
             {/* ステップ本体 */}
             <div style={{maxWidth:760,margin:"0 auto",padding:isMobile?"24px 14px 200px":"36px 24px 180px"}}>
+              {field.isMenu&&lv===2&&menuCategory&&(
+                <div onClick={()=>setMenuCategory(null)} style={{display:"inline-flex",alignItems:"center",gap:4,fontSize:12,color:V.accent,cursor:"pointer",marginBottom:10,fontWeight:600}}>‹ カテゴリ一覧に戻る</div>
+              )}
               <h2 style={{fontFamily:SERIF,fontSize:isMobile?20:26,fontWeight:500,color:V.fg,margin:"0 0 6px",lineHeight:1.4}}>{stepQ}</h2>
               {lv===0&&<p style={{fontSize:12,color:V.muted,margin:"0 0 24px"}}>「標準」か「オプション」かを表示しています。選択しない場合はスキップできます。</p>}
-              {lv>0&&<p style={{fontSize:12,color:V.muted,margin:"0 0 24px"}}>選択したメーカー・シリーズのオプションを選んでください。</p>}
+              {field.isMenu&&lv===2&&!menuCategory&&<p style={{fontSize:12,color:V.muted,margin:"0 0 24px"}}>気になる項目をタップして、順番は自由に選んでください。未選択の項目があっても「次へ」で進めます。</p>}
+              {!(field.isMenu&&lv===2)&&lv>0&&<p style={{fontSize:12,color:V.muted,margin:"0 0 24px"}}>選択したメーカー・シリーズのオプションを選んでください。</p>}
+
+              {/* メニュー一覧（住設4項目のカテゴリ選択） */}
+              {menuMode&&(
+                <div style={{display:"flex",flexDirection:"column",gap:10}}>
+                  {menuList.map(item=>(
+                    <div key={item.value} onClick={()=>selectMenuCategory(item.value)} style={{display:"flex",alignItems:"center",gap:14,padding:"14px 16px",borderRadius:12,border:`1px solid ${V.border}`,background:V.card,cursor:"pointer",boxShadow:"0 2px 8px rgba(0,0,0,.06)"}}>
+                      <div style={{width:56,height:56,borderRadius:8,overflow:"hidden",background:item.imageUrl?"#e8ecf0":cardGrad(item.value),flexShrink:0,display:"flex",alignItems:"center",justifyContent:"center",position:"relative"}}>
+                        {item.imageUrl&&<img src={item.imageUrl} alt="" style={{width:"100%",height:"100%",objectFit:"cover",position:"absolute",inset:0}} onError={e=>{e.currentTarget.style.display="none";}}/>}
+                        {!item.imageUrl&&<span style={{fontSize:22,opacity:.8,position:"relative",zIndex:1}}>🔧</span>}
+                      </div>
+                      <div style={{flex:1}}>
+                        <div style={{fontSize:14,fontWeight:600,color:V.fg}}>{item.label}</div>
+                        <div style={{fontSize:12,color:item.chosenLabel?V.accent:V.muted,marginTop:2}}>{item.chosenLabel||"未選択"}</div>
+                      </div>
+                      <span style={{fontSize:18,color:V.muted}}>›</span>
+                    </div>
+                  ))}
+                </div>
+              )}
 
               {/* カードグリッド */}
-              <div style={{display:"grid",gridTemplateColumns:cols,gap:isMobile?12:16}}>
+              {!menuMode&&<div style={{display:"grid",gridTemplateColumns:cols,gap:isMobile?12:16}}>
                 {cards.map(card=>{
                   const df=lv===0?(card.isOption?{t:"オプション",c:"#c65a00"}:{t:"標準",c:"#1e7c3f"}):fmtD(card.delta);
                   const imgH=isMobile?120:150;
@@ -4334,7 +4408,7 @@ export default function App(){
                 })}
                 {/* L1のみ「選択しない」カード */}
                 {lv===0&&(
-                  <div onClick={()=>{setCustomerSpecs(prev=>({...(prev||cs),[field.key]:"",[field.key+"_sub1"]:"",[field.key+"_sub2"]:""}));}} style={{borderRadius:14,overflow:"hidden",border:`3px solid ${currentVal===""?V.accent:"transparent"}`,boxShadow:currentVal===""?"0 0 0 1px "+V.accent+",0 4px 20px rgba(42,95,168,.18)":"0 2px 8px rgba(0,0,0,.06)",cursor:"pointer",background:V.card,transition:"box-shadow .15s,border-color .15s"}}>
+                  <div onClick={()=>{setCustomerSpecs(prev=>({...(prev||cs),[field.key]:"",[field.key+"_sub1"]:"",[field.key+"_sub2"]:"",[field.key+"_sub3"]:"",[field.key+"_cats"]:{}}));}} style={{borderRadius:14,overflow:"hidden",border:`3px solid ${currentVal===""?V.accent:"transparent"}`,boxShadow:currentVal===""?"0 0 0 1px "+V.accent+",0 4px 20px rgba(42,95,168,.18)":"0 2px 8px rgba(0,0,0,.06)",cursor:"pointer",background:V.card,transition:"box-shadow .15s,border-color .15s"}}>
                     <div style={{height:isMobile?90:110,background:"linear-gradient(135deg,#c8d0da,#a8b0ba)",display:"flex",alignItems:"center",justifyContent:"center",position:"relative"}}>
                       {currentVal===""&&<div style={{position:"absolute",top:8,right:8,width:26,height:26,borderRadius:"50%",background:"white",display:"flex",alignItems:"center",justifyContent:"center",fontSize:14,color:V.accent,fontWeight:700}}>✓</div>}
                       <span style={{fontSize:isMobile?26:32,opacity:.7}}>➖</span>
@@ -4345,7 +4419,7 @@ export default function App(){
                     </div>
                   </div>
                 )}
-              </div>
+              </div>}
             </div>
 
             {/* 固定フッター */}
@@ -4369,7 +4443,7 @@ export default function App(){
                       <div style={{fontSize:isMobile?16:20,fontWeight:700,color:"white"}}>¥{grandTotal.toLocaleString()}</div>
                     </div>
                   </div>
-                  <button onClick={()=>setCustomerSpecs({...baseSpecs})} style={{padding:"5px 10px",border:"1px solid rgba(255,255,255,.3)",borderRadius:6,background:"rgba(255,255,255,.1)",cursor:"pointer",fontSize:11,color:"rgba(255,255,255,.8)",fontFamily:SANS,whiteSpace:"nowrap",flexShrink:0}}>リセット</button>
+                  <button onClick={()=>{setCustomerSpecs({...baseSpecs});setMenuCategory(null);}} style={{padding:"5px 10px",border:"1px solid rgba(255,255,255,.3)",borderRadius:6,background:"rgba(255,255,255,.1)",cursor:"pointer",fontSize:11,color:"rgba(255,255,255,.8)",fontFamily:SANS,whiteSpace:"nowrap",flexShrink:0}}>リセット</button>
                 </div>
               )}
               {/* ナビゲーション */}
