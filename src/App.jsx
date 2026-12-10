@@ -4324,6 +4324,15 @@ export default function App(){
           else setCustomerSpecs(prev=>({...(prev||cs),[field.key+"_sub3"]:val}));
         }
         function selectMenuCategory(catValue){setMenuCategory(catValue);window.scrollTo(0,0);}
+        // 左カテゴリナビ：任意の項目へ直接ジャンプ
+        function jumpToField(i){setMenuCategory(null);setSpecSelectTab(i);setWizardLevel(0);window.scrollTo(0,0);}
+        function fieldSummary(f){
+          const v=cs[f.key]||"";if(!v)return"";
+          const s1=cs[f.key+"_sub1"]||"";
+          if(f.isMenu){const n=Object.values(cs[f.key+"_cats"]||{}).filter(Boolean).length;return[v,s1].filter(Boolean).join(" / ")+(n?`（${n}項目選択）`:"");}
+          return[v,s1,cs[f.key+"_sub2"]||"",cs[f.key+"_sub3"]||""].filter(Boolean).join(" / ");
+        }
+        const showSide=!isMobile;
 
         // カード列数：3列以上だとモバイルで小さすぎる
         const cols=isMobile?(cards.length<=2?"repeat(2,1fr)":"1fr"):(cards.length<=3?"repeat(3,1fr)":cards.length<=4?"repeat(2,1fr)":"repeat(3,1fr)");
@@ -4352,8 +4361,43 @@ export default function App(){
               <span style={{fontSize:11,color:V.muted}}>{fi+1} / {totalSteps}</span>
             </div>
 
+            {/* モバイル：横スクロールのカテゴリタブ */}
+            {isMobile&&(
+              <div style={{display:"flex",gap:6,overflowX:"auto",padding:"10px 14px",background:V.card,borderBottom:`1px solid ${V.border}`,position:"sticky",top:56,zIndex:90}}>
+                {ALL_FIELDS.map((f,i)=>{const active=i===fi;const done=!!cs[f.key];return(
+                  <button key={f.key} ref={el=>{if(!el)return;if(active&&!el.dataset.centered){el.dataset.centered="1";const p=el.parentElement;p.scrollLeft=el.offsetLeft-p.clientWidth/2+el.clientWidth/2;}else if(!active)delete el.dataset.centered;}} onClick={()=>jumpToField(i)} style={{flex:"0 0 auto",padding:"6px 12px",borderRadius:16,border:`1px solid ${active?V.accent:V.border}`,background:active?V.accent:done?"#e8f0fb":V.card,color:active?"white":V.fg,fontSize:12,fontWeight:active?700:500,fontFamily:SANS,cursor:"pointer",whiteSpace:"nowrap"}}>{done&&!active?"✓ ":""}{f.label}</button>
+                );})}
+                <button onClick={()=>{setMenuCategory(null);setWizardLevel(99);window.scrollTo(0,0);}} style={{flex:"0 0 auto",padding:"6px 12px",borderRadius:16,border:`1px solid ${V.border}`,background:V.card,color:"#1e7c3f",fontSize:12,fontWeight:700,fontFamily:SANS,cursor:"pointer",whiteSpace:"nowrap"}}>確認 ✓</button>
+              </div>
+            )}
+
+            <div style={{display:"flex",alignItems:"flex-start",maxWidth:showSide?1180:undefined,margin:"0 auto"}}>
+            {/* PC：左カテゴリメニュー */}
+            {showSide&&(
+              <aside style={{width:260,flexShrink:0,position:"sticky",top:68,maxHeight:`calc(100vh - ${bpTotal>0?220:150}px)`,overflowY:"auto",padding:"24px 0 24px 20px"}}>
+                <div style={{fontSize:11,fontWeight:700,color:V.muted,letterSpacing:".1em",margin:"0 0 8px 4px"}}>カテゴリ</div>
+                <div style={{display:"flex",flexDirection:"column",gap:4}}>
+                  {ALL_FIELDS.map((f,i)=>{
+                    const active=i===fi;const sum=fieldSummary(f);const changed=!!cs[f.key]&&cs[f.key]!==(baseSpecs[f.key]||"");
+                    return(
+                      <div key={f.key} onClick={()=>jumpToField(i)} style={{padding:"9px 12px",borderRadius:8,cursor:"pointer",background:active?V.accent:"transparent",border:`1px solid ${active?V.accent:"transparent"}`,transition:"background .12s"}}
+                        onMouseEnter={e=>{if(!active)e.currentTarget.style.background="#e8eef7";}} onMouseLeave={e=>{if(!active)e.currentTarget.style.background="transparent";}}>
+                        <div style={{display:"flex",alignItems:"center",gap:6}}>
+                          <span style={{width:16,fontSize:12,color:active?"white":sum?"#1e7c3f":"#c0c8d4",flexShrink:0}}>{sum?"✓":"○"}</span>
+                          <span style={{fontSize:13,fontWeight:active?700:500,color:active?"white":V.fg,flex:1}}>{f.label}</span>
+                          {changed&&<span title="標準から変更" style={{width:7,height:7,borderRadius:"50%",background:active?"#ffc070":"#c65a00",flexShrink:0}}/>}
+                        </div>
+                        {sum&&<div style={{fontSize:11,color:active?"rgba(255,255,255,.8)":V.muted,marginLeft:22,marginTop:2,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{sum}</div>}
+                      </div>
+                    );
+                  })}
+                  <div onClick={()=>{setMenuCategory(null);setWizardLevel(99);window.scrollTo(0,0);}} style={{marginTop:8,padding:"10px 12px",borderRadius:8,cursor:"pointer",border:`1px solid ${V.border}`,background:V.card,fontSize:13,fontWeight:700,color:"#1e7c3f",textAlign:"center"}}>選択内容を確認 ✓</div>
+                </div>
+              </aside>
+            )}
+
             {/* ステップ本体 */}
-            <div style={{maxWidth:760,margin:"0 auto",padding:isMobile?"24px 14px 200px":"36px 24px 180px"}}>
+            <div style={{flex:1,minWidth:0,maxWidth:760,margin:"0 auto",padding:isMobile?"24px 14px 200px":"36px 24px 180px"}}>
               {field.isMenu&&lv===2&&menuCategory&&(
                 <div onClick={()=>setMenuCategory(null)} style={{display:"inline-flex",alignItems:"center",gap:4,fontSize:12,color:V.accent,cursor:"pointer",marginBottom:10,fontWeight:600}}>‹ カテゴリ一覧に戻る</div>
               )}
@@ -4421,13 +4465,25 @@ export default function App(){
                 )}
               </div>}
             </div>
+            </div>
 
             {/* 固定フッター */}
             <div style={{position:"fixed",bottom:0,left:0,right:0,zIndex:200,background:V.card,borderTop:`1px solid ${V.border}`,boxShadow:"0 -4px 20px rgba(0,0,0,.1)"}}>
               {/* 価格サマリー */}
               {bpTotal>0&&(
                 <div style={{background:V.primary,padding:isMobile?"8px 16px":"10px 28px",display:"flex",alignItems:"center",justifyContent:"space-between",gap:12}}>
-                  <div style={{display:"flex",alignItems:"center",gap:isMobile?12:24}}>
+                  {isMobile?(
+                    <div style={{minWidth:0}}>
+                      <div style={{fontSize:11,color:"rgba(255,255,255,.7)",whiteSpace:"nowrap"}}>
+                        本体 ¥{bpTotal.toLocaleString()}　カスタマイズ <span style={{fontWeight:600,color:totalAdj>0?"#ffb347":totalAdj<0?"#7fff7f":"rgba(255,255,255,.85)"}}>{totalAdj===0?"±0":(totalAdj>0?"+":"")+totalAdj.toLocaleString()}円</span>
+                      </div>
+                      <div style={{display:"flex",alignItems:"baseline",gap:8,marginTop:2}}>
+                        <span style={{fontSize:11,color:"rgba(255,255,255,.7)",whiteSpace:"nowrap"}}>概算合計</span>
+                        <span style={{fontSize:18,fontWeight:700,color:"white",whiteSpace:"nowrap"}}>¥{grandTotal.toLocaleString()}</span>
+                      </div>
+                    </div>
+                  ):(
+                  <div style={{display:"flex",alignItems:"center",gap:24}}>
                     <div>
                       <div style={{fontSize:10,color:"rgba(255,255,255,.65)"}}>本体（概算）</div>
                       <div style={{fontSize:isMobile?13:15,fontWeight:600,color:"white"}}>¥{bpTotal.toLocaleString()}</div>
@@ -4443,16 +4499,18 @@ export default function App(){
                       <div style={{fontSize:isMobile?16:20,fontWeight:700,color:"white"}}>¥{grandTotal.toLocaleString()}</div>
                     </div>
                   </div>
+                  )}
                   <button onClick={()=>{setCustomerSpecs({...baseSpecs});setMenuCategory(null);}} style={{padding:"5px 10px",border:"1px solid rgba(255,255,255,.3)",borderRadius:6,background:"rgba(255,255,255,.1)",cursor:"pointer",fontSize:11,color:"rgba(255,255,255,.8)",fontFamily:SANS,whiteSpace:"nowrap",flexShrink:0}}>リセット</button>
                 </div>
               )}
               {/* ナビゲーション */}
               <div style={{maxWidth:760,margin:"0 auto",padding:isMobile?"12px 16px":"14px 24px",display:"flex",alignItems:"center",gap:12}}>
                 <button onClick={goPrev} disabled={isAtStart} style={{flex:"0 0 auto",padding:isMobile?"12px 18px":"13px 28px",border:`1px solid ${V.border}`,borderRadius:8,background:isAtStart?"#f0f0f0":V.card,cursor:isAtStart?"default":"pointer",fontSize:13,color:isAtStart?"#bbb":V.muted,fontFamily:SANS,fontWeight:500}}>← 戻る</button>
-                <div style={{flex:1,display:"flex",justifyContent:"center"}}>
+                <div style={{flex:1,minWidth:0,display:"flex",justifyContent:"center",overflow:"hidden"}}>
+                  {isMobile?<span style={{fontSize:12,color:V.muted}}>{fi+1} / {ALL_FIELDS.length}</span>:
                   <div style={{display:"flex",gap:4}}>
                     {ALL_FIELDS.map((_,i)=><div key={i} style={{width:i===fi?16:6,height:6,borderRadius:3,background:i<fi?"#2a5fa8":i===fi?"#2a5fa8":"#d5dce8",transition:"width .2s,background .2s"}}/>)}
-                  </div>
+                  </div>}
                 </div>
                 <button onClick={goNext} style={{flex:"0 0 auto",padding:isMobile?"12px 22px":"13px 36px",border:"none",borderRadius:8,background:V.accent,cursor:"pointer",fontSize:13,color:"white",fontFamily:SANS,fontWeight:700,boxShadow:"0 2px 8px rgba(42,95,168,.35)"}}>
                   {fi===ALL_FIELDS.length-1?"完了 ✓":"次へ →"}
