@@ -4324,13 +4324,38 @@ export default function App(){
           else setCustomerSpecs(prev=>({...(prev||cs),[field.key+"_sub3"]:val}));
         }
         function selectMenuCategory(catValue){setMenuCategory(catValue);window.scrollTo(0,0);}
+        // 選んだ値を前提に次の画面へ（stateの反映を待たずに、選んだ値で判定する）
+        function advanceAfter(val){
+          const fkey=field.key;
+          if(field.isMenu&&lv===2)return;// メニュー内の値選択は選択後に自動でカテゴリ一覧へ戻る
+          const toNextField=()=>{const n=fi+1;setMenuCategory(null);if(n<ALL_FIELDS.length){setSpecSelectTab(n);setWizardLevel(0);}else setWizardLevel(99);window.scrollTo(0,0);};
+          if(lv===0&&val&&hasL2(fkey,val)){setWizardLevel(1);window.scrollTo(0,0);return;}
+          if(lv===1&&hasL3(fkey,val)){setWizardLevel(2);window.scrollTo(0,0);return;}
+          if(lv===2&&hasL4(fkey,val)){setWizardLevel(3);window.scrollTo(0,0);return;}
+          toNextField();
+        }
+        // スマホ：タップで選択＋次へ／PC：クリックで選択、ダブルクリックで次へ
+        function tapCard(val){selectCard(val);if(isMobile)advanceAfter(val);}
+        function dblCard(val){if(isMobile)return;selectCard(val);advanceAfter(val);}
         // 左カテゴリナビ：任意の項目へ直接ジャンプ
         function jumpToField(i){setMenuCategory(null);setSpecSelectTab(i);setWizardLevel(0);window.scrollTo(0,0);}
         function fieldSummary(f){
           const v=cs[f.key]||"";if(!v)return"";
-          const s1=cs[f.key+"_sub1"]||"";
+          const lb=val=>{if(!val)return"";const o=subOptions.find(x=>x.spec_field===f.key&&x.value===val);return o?.label||val;};
+          const s1=lb(cs[f.key+"_sub1"]);
           if(f.isMenu){const n=Object.values(cs[f.key+"_cats"]||{}).filter(Boolean).length;return[v,s1].filter(Boolean).join(" / ")+(n?`（${n}項目選択）`:"");}
-          return[v,s1,cs[f.key+"_sub2"]||"",cs[f.key+"_sub3"]||""].filter(Boolean).join(" / ");
+          return[v,s1,lb(cs[f.key+"_sub2"]),lb(cs[f.key+"_sub3"])].filter(Boolean).join(" / ");
+        }
+        // 選択中の内容を表す小さな画像（一番深い階層の画像を優先、無ければ色ブロック）
+        function fieldThumb(f){
+          const v=cs[f.key]||"";if(!v)return null;
+          const findImg=val=>val?subOptions.find(o=>o.spec_field===f.key&&o.value===val&&o.image_url)?.image_url:null;
+          const deep=f.isMenu?Object.values(cs[f.key+"_cats"]||{}).filter(Boolean):[cs[f.key+"_sub3"],cs[f.key+"_sub2"]];
+          for(const val of [...deep,cs[f.key+"_sub1"]]){const u=findImg(val);if(u)return{img:u};}
+          const u=(L1_IMGS[f.key]||{})[v]||specPrices.find(p=>p.spec_field===f.key&&p.spec_value===v)?.image_url;
+          if(u)return{img:u};
+          const last=[...deep,cs[f.key+"_sub1"],v].find(Boolean);
+          return{grad:cardGrad(last)};
         }
         const showSide=!isMobile;
 
@@ -4365,7 +4390,7 @@ export default function App(){
             {isMobile&&(
               <div style={{display:"flex",gap:6,overflowX:"auto",padding:"10px 14px",background:V.card,borderBottom:`1px solid ${V.border}`,position:"sticky",top:56,zIndex:90}}>
                 {ALL_FIELDS.map((f,i)=>{const active=i===fi;const done=!!cs[f.key];return(
-                  <button key={f.key} ref={el=>{if(!el)return;if(active&&!el.dataset.centered){el.dataset.centered="1";const p=el.parentElement;p.scrollLeft=el.offsetLeft-p.clientWidth/2+el.clientWidth/2;}else if(!active)delete el.dataset.centered;}} onClick={()=>jumpToField(i)} style={{flex:"0 0 auto",padding:"6px 12px",borderRadius:16,border:`1px solid ${active?V.accent:V.border}`,background:active?V.accent:done?"#e8f0fb":V.card,color:active?"white":V.fg,fontSize:12,fontWeight:active?700:500,fontFamily:SANS,cursor:"pointer",whiteSpace:"nowrap"}}>{done&&!active?"✓ ":""}{f.label}</button>
+                  <button key={f.key} ref={el=>{if(!el)return;if(active&&!el.dataset.centered){el.dataset.centered="1";const p=el.parentElement;p.scrollLeft=el.offsetLeft-p.clientWidth/2+el.clientWidth/2;}else if(!active)delete el.dataset.centered;}} onClick={()=>jumpToField(i)} style={{flex:"0 0 auto",padding:"6px 12px",borderRadius:16,border:`1px solid ${active?V.accent:V.border}`,background:active?V.accent:done?"#e8f0fb":V.card,color:active?"white":V.fg,fontSize:12,fontWeight:active?700:500,fontFamily:SANS,cursor:"pointer",whiteSpace:"nowrap",display:"inline-flex",alignItems:"center",gap:5}}>{(()=>{const th=fieldThumb(f);return th?<span style={{width:16,height:16,borderRadius:"50%",overflow:"hidden",position:"relative",flexShrink:0,background:th.img?"#e8ecf0":th.grad,border:"1px solid rgba(0,0,0,.1)"}}>{th.img&&<img src={th.img} alt="" loading="lazy" style={{position:"absolute",inset:0,width:"100%",height:"100%",objectFit:"cover"}}/>}</span>:null;})()}{f.label}{cs[f.key]&&cs[f.key]!==(baseSpecs[f.key]||"")&&<span style={{width:6,height:6,borderRadius:"50%",background:"#c65a00",flexShrink:0}}/>}</button>
                 );})}
                 <button onClick={()=>{setMenuCategory(null);setWizardLevel(99);window.scrollTo(0,0);}} style={{flex:"0 0 auto",padding:"6px 12px",borderRadius:16,border:`1px solid ${V.border}`,background:V.card,color:"#1e7c3f",fontSize:12,fontWeight:700,fontFamily:SANS,cursor:"pointer",whiteSpace:"nowrap"}}>確認 ✓</button>
               </div>
@@ -4378,16 +4403,21 @@ export default function App(){
                 <div style={{fontSize:11,fontWeight:700,color:V.muted,letterSpacing:".1em",margin:"0 0 8px 4px"}}>カテゴリ</div>
                 <div style={{display:"flex",flexDirection:"column",gap:4}}>
                   {ALL_FIELDS.map((f,i)=>{
-                    const active=i===fi;const sum=fieldSummary(f);const changed=!!cs[f.key]&&cs[f.key]!==(baseSpecs[f.key]||"");
+                    const active=i===fi;const sum=fieldSummary(f);const changed=!!cs[f.key]&&cs[f.key]!==(baseSpecs[f.key]||"");const th=fieldThumb(f);
                     return(
-                      <div key={f.key} onClick={()=>jumpToField(i)} style={{padding:"9px 12px",borderRadius:8,cursor:"pointer",background:active?V.accent:"transparent",border:`1px solid ${active?V.accent:"transparent"}`,transition:"background .12s"}}
+                      <div key={f.key} onClick={()=>jumpToField(i)} title={sum||f.label} style={{padding:"8px 10px 8px 12px",borderRadius:8,cursor:"pointer",background:active?V.accent:"transparent",border:`1px solid ${active?V.accent:"transparent"}`,transition:"background .12s",display:"flex",alignItems:"center",gap:6}}
                         onMouseEnter={e=>{if(!active)e.currentTarget.style.background="#e8eef7";}} onMouseLeave={e=>{if(!active)e.currentTarget.style.background="transparent";}}>
-                        <div style={{display:"flex",alignItems:"center",gap:6}}>
-                          <span style={{width:16,fontSize:12,color:active?"white":sum?"#1e7c3f":"#c0c8d4",flexShrink:0}}>{sum?"✓":"○"}</span>
-                          <span style={{fontSize:13,fontWeight:active?700:500,color:active?"white":V.fg,flex:1}}>{f.label}</span>
-                          {changed&&<span title="標準から変更" style={{width:7,height:7,borderRadius:"50%",background:active?"#ffc070":"#c65a00",flexShrink:0}}/>}
+                        <span style={{width:16,fontSize:12,color:active?"white":sum?"#1e7c3f":"#c0c8d4",flexShrink:0,alignSelf:"flex-start",marginTop:1}}>{sum?"✓":"○"}</span>
+                        <div style={{flex:1,minWidth:0}}>
+                          <div style={{fontSize:13,fontWeight:active?700:500,color:active?"white":V.fg}}>{f.label}</div>
+                          {sum&&<div style={{fontSize:11,color:active?"rgba(255,255,255,.8)":V.muted,marginTop:2,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{sum}</div>}
                         </div>
-                        {sum&&<div style={{fontSize:11,color:active?"rgba(255,255,255,.8)":V.muted,marginLeft:22,marginTop:2,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{sum}</div>}
+                        {changed&&<span title="標準から変更" style={{width:7,height:7,borderRadius:"50%",background:active?"#ffc070":"#c65a00",flexShrink:0}}/>}
+                        {th&&(
+                          <span style={{width:34,height:34,borderRadius:6,overflow:"hidden",flexShrink:0,position:"relative",background:th.img?"#e8ecf0":th.grad,border:`1px solid ${active?"rgba(255,255,255,.6)":V.border}`}}>
+                            {th.img&&<img src={th.img} alt="" loading="lazy" style={{position:"absolute",inset:0,width:"100%",height:"100%",objectFit:"cover"}} onError={e=>{e.currentTarget.style.display="none";}}/>}
+                          </span>
+                        )}
                       </div>
                     );
                   })}
@@ -4402,9 +4432,9 @@ export default function App(){
                 <div onClick={()=>setMenuCategory(null)} style={{display:"inline-flex",alignItems:"center",gap:4,fontSize:12,color:V.accent,cursor:"pointer",marginBottom:10,fontWeight:600}}>‹ カテゴリ一覧に戻る</div>
               )}
               <h2 style={{fontFamily:SERIF,fontSize:isMobile?20:26,fontWeight:500,color:V.fg,margin:"0 0 6px",lineHeight:1.4}}>{stepQ}</h2>
-              {lv===0&&<p style={{fontSize:12,color:V.muted,margin:"0 0 24px"}}>「標準」か「オプション」かを表示しています。選択しない場合はスキップできます。</p>}
+              {lv===0&&<p style={{fontSize:12,color:V.muted,margin:"0 0 24px"}}>「標準」か「オプション」かを表示しています。選択しない場合はスキップできます。{isMobile?"タップすると次へ進みます。":"ダブルクリックで次へ進みます。"}</p>}
               {field.isMenu&&lv===2&&!menuCategory&&<p style={{fontSize:12,color:V.muted,margin:"0 0 24px"}}>気になる項目をタップして、順番は自由に選んでください。未選択の項目があっても「次へ」で進めます。</p>}
-              {!(field.isMenu&&lv===2)&&lv>0&&<p style={{fontSize:12,color:V.muted,margin:"0 0 24px"}}>選択したメーカー・シリーズのオプションを選んでください。</p>}
+              {!(field.isMenu&&lv===2)&&lv>0&&<p style={{fontSize:12,color:V.muted,margin:"0 0 24px"}}>選択したメーカー・シリーズのオプションを選んでください。{isMobile?"タップすると次へ進みます。":"ダブルクリックで次へ進みます。"}</p>}
 
               {/* メニュー一覧（住設4項目のカテゴリ選択） */}
               {menuMode&&(
@@ -4432,7 +4462,7 @@ export default function App(){
                   const imgH=isMobile?120:150;
                   const emoji=field.key==="kitchen"?"🍳":field.key==="bath"?"🛁":field.key==="washroom"?"🪥":field.key==="toilet"?"🚽":field.key==="sash"?"🪟":field.key==="floorMaterial"?"🪵":field.key==="outerWall"?"🧱":field.key==="roof"?"🏠":field.key==="solarKw"?"☀️":field.key==="batteryKwh"?"🔋":field.key==="damper"?"⚡":field.key==="eaveGutter"?"☔":field.key==="entranceDoor"?"🚪":field.key==="porchTile"?"🔲":field.key==="interiorDoor"?"🚪":field.key==="trim"?"📏":field.key==="wallpaper"?"🖼️":field.key==="washroomFloor"?"🚿":lv===1?"📦":lv===2?"📐":lv===3?"🎨":"⚙️";
                   return(
-                    <div key={card.value} onClick={()=>selectCard(card.value)} style={{borderRadius:14,overflow:"hidden",border:`3px solid ${card.isSelected?V.accent:"transparent"}`,boxShadow:card.isSelected?"0 0 0 1px "+V.accent+",0 4px 20px rgba(42,95,168,.18)":"0 2px 8px rgba(0,0,0,.08)",cursor:"pointer",background:V.card,transition:"box-shadow .15s,border-color .15s",position:"relative"}}>
+                    <div key={card.value} onClick={()=>tapCard(card.value)} onDoubleClick={()=>dblCard(card.value)} style={{userSelect:"none",borderRadius:14,overflow:"hidden",border:`3px solid ${card.isSelected?V.accent:"transparent"}`,boxShadow:card.isSelected?"0 0 0 1px "+V.accent+",0 4px 20px rgba(42,95,168,.18)":"0 2px 8px rgba(0,0,0,.08)",cursor:"pointer",background:V.card,transition:"box-shadow .15s,border-color .15s",position:"relative"}}>
                       {/* 画像 or カラーブロック */}
                       <div style={{height:imgH,position:"relative",overflow:"hidden",background:card.imageUrl?"#e8ecf0":cardGrad(card.value),display:"flex",alignItems:"center",justifyContent:"center"}}>
                         {card.imageUrl&&<img src={card.imageUrl} alt={card.label} style={{width:"100%",height:"100%",objectFit:card.value==="FourS"?"contain":"cover",position:"absolute",inset:0}} onError={e=>{e.currentTarget.style.display="none";}}/>}
@@ -4452,7 +4482,7 @@ export default function App(){
                 })}
                 {/* L1のみ「選択しない」カード */}
                 {lv===0&&(
-                  <div onClick={()=>{setCustomerSpecs(prev=>({...(prev||cs),[field.key]:"",[field.key+"_sub1"]:"",[field.key+"_sub2"]:"",[field.key+"_sub3"]:"",[field.key+"_cats"]:{}}));}} style={{borderRadius:14,overflow:"hidden",border:`3px solid ${currentVal===""?V.accent:"transparent"}`,boxShadow:currentVal===""?"0 0 0 1px "+V.accent+",0 4px 20px rgba(42,95,168,.18)":"0 2px 8px rgba(0,0,0,.06)",cursor:"pointer",background:V.card,transition:"box-shadow .15s,border-color .15s"}}>
+                  <div onClick={()=>tapCard("")} onDoubleClick={()=>dblCard("")} style={{userSelect:"none",borderRadius:14,overflow:"hidden",border:`3px solid ${currentVal===""?V.accent:"transparent"}`,boxShadow:currentVal===""?"0 0 0 1px "+V.accent+",0 4px 20px rgba(42,95,168,.18)":"0 2px 8px rgba(0,0,0,.06)",cursor:"pointer",background:V.card,transition:"box-shadow .15s,border-color .15s"}}>
                     <div style={{height:isMobile?90:110,background:"linear-gradient(135deg,#c8d0da,#a8b0ba)",display:"flex",alignItems:"center",justifyContent:"center",position:"relative"}}>
                       {currentVal===""&&<div style={{position:"absolute",top:8,right:8,width:26,height:26,borderRadius:"50%",background:"white",display:"flex",alignItems:"center",justifyContent:"center",fontSize:14,color:V.accent,fontWeight:700}}>✓</div>}
                       <span style={{fontSize:isMobile?26:32,opacity:.7}}>➖</span>
