@@ -2551,7 +2551,11 @@ export default function App(){
   const [localPrices,setLocalPrices]=useState({});
   const [specSelectTab,setSpecSelectTab]=useState(0);
   const [wizardLevel,setWizardLevel]=useState(0);
-  const [menuCategory,setMenuCategory]=useState(null);
+  const [menuCategory,setMenuCategoryRaw]=useState(null);
+  // メニュー型カテゴリ内のグループ（例：扉カラー › 鏡面 › 色）。カテゴリを切り替えたら必ず解除する
+  const [menuGroup,setMenuGroup]=useState(null);
+  const setMenuCategory=v=>{setMenuCategoryRaw(v);setMenuGroup(null);};
+  const menuDrillAt=useRef(0);// 階層を開いた直後のクリック（ダブルクリックの2回目）で誤選択しないためのガード
   const [newOptField,setNewOptField]=useState("");
   const [newOptValue,setNewOptValue]=useState("");
   const [newOptAdding,setNewOptAdding]=useState(false);
@@ -4095,6 +4099,18 @@ export default function App(){
         function hasL2(fkey,val){if(!val)return false;return subOptions.some(o=>o.spec_field===fkey&&o.parent_value===val);}
         function hasL3(fkey,sub1){if(!sub1)return false;return subOptions.some(o=>o.spec_field===fkey&&o.parent_value===sub1);}
         function hasL4(fkey,sub2){if(!sub2)return false;return subOptions.some(o=>o.spec_field===fkey&&o.parent_value===sub2);}
+        // メニュー型：カテゴリ内で選ばれた値と、その値が属するグループ（扉カラーのグレード等）を探す
+        function catChoice(fkey,catVal,val){
+          if(!val)return{opt:null,group:null};
+          const direct=subOptions.find(o=>o.spec_field===fkey&&o.parent_value===catVal&&o.value===val);
+          if(direct)return{opt:direct,group:null};
+          for(const g of subOptions.filter(o=>o.spec_field===fkey&&o.parent_value===catVal)){
+            const o=subOptions.find(x=>x.spec_field===fkey&&x.parent_value===g.value&&x.value===val);
+            if(o)return{opt:o,group:g};
+          }
+          return{opt:null,group:null};
+        }
+        function choiceLabel(ch,fallback){if(!ch.opt)return fallback||"";const l=ch.opt.label||ch.opt.value;return ch.group?`${ch.group.label||ch.group.value} › ${l}`:l;}
 
         function goNext(){
           const fkey=field.key;
@@ -4126,6 +4142,7 @@ export default function App(){
           return 0;
         }
         function goPrev(){
+          if(field.isMenu&&lv===2&&menuCategory&&menuGroup){setMenuGroup(null);window.scrollTo(0,0);return;}
           if(field.isMenu&&lv===2&&menuCategory){setMenuCategory(null);window.scrollTo(0,0);return;}
           if(lv===3){setWizardLevel(2);window.scrollTo(0,0);return;}
           if(lv===2){setWizardLevel(1);window.scrollTo(0,0);return;}
@@ -4157,7 +4174,7 @@ export default function App(){
         // 価格計算
         const totalAdj=Object.keys(cs).reduce((sum,k)=>{
           if(k.endsWith("_sub1")||k.endsWith("_sub2")||k.endsWith("_sub3")){const val=cs[k];if(!val)return sum;const bf=k.replace(/_sub[123]$/,"");const opt=subOptions.find(o=>o.spec_field===bf&&o.value===val);return sum+(opt?opt.price_delta:0);}
-          if(k.endsWith("_cats")){const catsObj=cs[k]||{};const bf=k.slice(0,-5);return sum+Object.values(catsObj).reduce((s2,val)=>{if(!val)return s2;const opt=subOptions.find(o=>o.spec_field===bf&&o.value===val);return s2+(opt?opt.price_delta:0);},0);}
+          if(k.endsWith("_cats")){const catsObj=cs[k]||{};const bf=k.slice(0,-5);return sum+Object.entries(catsObj).reduce((s2,[catVal,val])=>{if(!val)return s2;const ch=catChoice(bf,catVal,val);return s2+(ch.opt?ch.opt.price_delta||0:0)+(ch.group?ch.group.price_delta||0:0);},0);}
           const d=getDelta(k,cs[k]);return sum+(d||0);
         },0);
         const casePI=priceItems.filter(p=>p.display_client&&String(p.case_id)===String(c._sbId));
@@ -4218,8 +4235,8 @@ export default function App(){
                             {s1&&<div style={{fontSize:12,color:V.muted,marginTop:2}}>シリーズ: {s1}{s2&&` / ${s2}`}{s3&&` / ${s3}`}</div>}
                             {catEntries.map(catVal=>{
                               const catOpt=subOptions.find(o=>o.spec_field===f.key&&o.value===catVal);
-                              const valOpt=subOptions.find(o=>o.spec_field===f.key&&o.parent_value===catVal&&o.value===catsObj[catVal]);
-                              return <div key={catVal} style={{fontSize:12,color:V.muted,marginTop:2}}>{catOpt?.label||catVal}：{valOpt?.label||catsObj[catVal]}</div>;
+                              const ch=catChoice(f.key,catVal,catsObj[catVal]);
+                              return <div key={catVal} style={{fontSize:12,color:V.muted,marginTop:2}}>{catOpt?.label||catVal}：{choiceLabel(ch,catsObj[catVal])}</div>;
                             })}
                           </div>
                           {df&&<span style={{fontSize:12,fontWeight:600,color:df.c,marginLeft:8,whiteSpace:"nowrap"}}>{df.t}</span>}
@@ -4266,6 +4283,7 @@ export default function App(){
         let menuMode=false;
         let menuList=[];
         let menuCategoryLabel=null;
+        let menuGroupLabel=null;
         if(field.isMenu&&lv===2){
           const categories=subOptions.filter(o=>o.spec_field===field.key&&o.parent_value===currentSub1).sort((a,b)=>a.sort_order-b.sort_order);
           if(!menuCategory){
@@ -4274,16 +4292,34 @@ export default function App(){
             const catsObj=cs[field.key+"_cats"]||{};
             menuList=categories.map(cat=>{
               const chosenVal=catsObj[cat.value]||"";
-              const chosenOpt=chosenVal?subOptions.find(o=>o.spec_field===field.key&&o.parent_value===cat.value&&o.value===chosenVal):null;
-              return{value:cat.value,label:cat.label||cat.value,chosenLabel:chosenOpt?(chosenOpt.label||chosenOpt.value):"",imageUrl:chosenOpt?.image_url||cat.image_url||null};
+              const ch=catChoice(field.key,cat.value,chosenVal);
+              return{value:cat.value,label:cat.label||cat.value,chosenLabel:choiceLabel(ch,""),imageUrl:ch.opt?.image_url||cat.image_url||null};
             });
           }else{
             const catOpt=categories.find(o=>o.value===menuCategory);
             menuCategoryLabel=catOpt?(catOpt.label||catOpt.value):menuCategory;
-            stepQ=`「${menuCategoryLabel}」を選んでください`;
             const chosenVal=(cs[field.key+"_cats"]||{})[menuCategory]||"";
+            const ch=catChoice(field.key,menuCategory,chosenVal);
             const l4=subOptions.filter(o=>o.spec_field===field.key&&o.parent_value===menuCategory).sort((a,b)=>a.sort_order-b.sort_order);
-            cards=l4.map(o=>({value:o.value,label:o.label||o.value,isSelected:chosenVal===o.value,isBase:o.price_delta===0,delta:o.price_delta,rawDelta:true,imageUrl:o.image_url||null}));
+            const groupOpt=menuGroup?l4.find(o=>o.value===menuGroup):null;
+            if(groupOpt){
+              // グループ（例：鏡面）内の色一覧
+              menuGroupLabel=groupOpt.label||groupOpt.value;
+              stepQ=`「${menuGroupLabel}」の色を選んでください`;
+              const l5=subOptions.filter(o=>o.spec_field===field.key&&o.parent_value===groupOpt.value).sort((a,b)=>a.sort_order-b.sort_order);
+              cards=l5.map(o=>({value:o.value,label:o.label||o.value,isSelected:chosenVal===o.value,isBase:o.price_delta===0,delta:o.price_delta,rawDelta:true,imageUrl:o.image_url||null}));
+            }else{
+              const hasGroups=l4.some(o=>subOptions.some(x=>x.spec_field===field.key&&x.parent_value===o.value));
+              stepQ=hasGroups?`「${menuCategoryLabel}」の種類を選んでください`:`「${menuCategoryLabel}」を選んでください`;
+              cards=l4.map(o=>{
+                const kids=subOptions.filter(x=>x.spec_field===field.key&&x.parent_value===o.value);
+                if(kids.length){
+                  const inThis=ch.group?.value===o.value;
+                  return{value:o.value,label:o.label||o.value,isGroup:true,groupCount:kids.length,isSelected:inThis,groupChosen:inThis?(ch.opt.label||ch.opt.value):"",isBase:false,delta:null,rawDelta:true,imageUrl:(inThis&&ch.opt.image_url)||o.image_url||kids.find(k=>k.image_url)?.image_url||null};
+                }
+                return{value:o.value,label:o.label||o.value,isSelected:chosenVal===o.value,isBase:o.price_delta===0,delta:o.price_delta,rawDelta:true,imageUrl:o.image_url||null};
+              });
+            }
           }
         }else if(lv===0){
           const opts=getOpts(field.key);
@@ -4310,12 +4346,15 @@ export default function App(){
         // カード選択ハンドラ
         function selectCard(val){
           if(field.isMenu&&lv===2&&menuCategory){
+            if(Date.now()-menuDrillAt.current<450)return;// 階層を開いた直後のクリックは無視
+            const card=cards.find(c=>c.value===val);
+            if(card?.isGroup){menuDrillAt.current=Date.now();setMenuGroup(val);window.scrollTo(0,0);return;}
             setCustomerSpecs(prev=>{
               const base=prev||cs;
               const catKey=field.key+"_cats";
               return{...base,[catKey]:{...(base[catKey]||{}),[menuCategory]:val}};
             });
-            setMenuCategory(null);
+            menuDrillAt.current=Date.now();setMenuCategory(null);
             return;
           }
           if(lv===0)setCustomerSpecs(prev=>({...(prev||cs),[field.key]:val,[field.key+"_sub1"]:"",[field.key+"_sub2"]:"",[field.key+"_sub3"]:"",[field.key+"_cats"]:{}}));
@@ -4323,7 +4362,7 @@ export default function App(){
           else if(lv===2)setCustomerSpecs(prev=>({...(prev||cs),[field.key+"_sub2"]:val,[field.key+"_sub3"]:""}));
           else setCustomerSpecs(prev=>({...(prev||cs),[field.key+"_sub3"]:val}));
         }
-        function selectMenuCategory(catValue){setMenuCategory(catValue);window.scrollTo(0,0);}
+        function selectMenuCategory(catValue){if(Date.now()-menuDrillAt.current<450)return;menuDrillAt.current=Date.now();setMenuCategory(catValue);window.scrollTo(0,0);}
         // 選んだ値を前提に次の画面へ（stateの反映を待たずに、選んだ値で判定する）
         function advanceAfter(val){
           const fkey=field.key;
@@ -4382,7 +4421,7 @@ export default function App(){
               <div style={{height:4,background:V.accent,width:`${progressPct}%`,transition:"width .3s ease"}}/>
             </div>
             <div style={{background:"#edf2f9",padding:"6px 24px",display:"flex",justifyContent:"space-between",alignItems:"center"}}>
-              <span style={{fontSize:11,color:V.muted}}>{field.label}{field.isMenu&&lv===2?(menuCategory?` › ${menuCategoryLabel}`:" › カテゴリ選択"):lv===1?" › シリーズ":lv===2?" › 詳細":lv===3?" › 色":""}</span>
+              <span style={{fontSize:11,color:V.muted}}>{field.label}{field.isMenu&&lv===2?(menuCategory?` › ${menuCategoryLabel}${menuGroupLabel?` › ${menuGroupLabel}`:""}`:" › カテゴリ選択"):lv===1?" › シリーズ":lv===2?" › 詳細":lv===3?" › 色":""}</span>
               <span style={{fontSize:11,color:V.muted}}>{fi+1} / {totalSteps}</span>
             </div>
 
@@ -4429,7 +4468,7 @@ export default function App(){
             {/* ステップ本体 */}
             <div style={{flex:1,minWidth:0,maxWidth:760,margin:"0 auto",padding:isMobile?"24px 14px 200px":"36px 24px 180px"}}>
               {field.isMenu&&lv===2&&menuCategory&&(
-                <div onClick={()=>setMenuCategory(null)} style={{display:"inline-flex",alignItems:"center",gap:4,fontSize:12,color:V.accent,cursor:"pointer",marginBottom:10,fontWeight:600}}>‹ カテゴリ一覧に戻る</div>
+                <div onClick={()=>{if(menuGroup)setMenuGroup(null);else setMenuCategory(null);window.scrollTo(0,0);}} style={{display:"inline-flex",alignItems:"center",gap:4,fontSize:12,color:V.accent,cursor:"pointer",marginBottom:10,fontWeight:600}}>{menuGroup?`‹ 「${menuCategoryLabel}」の種類に戻る`:"‹ カテゴリ一覧に戻る"}</div>
               )}
               <h2 style={{fontFamily:SERIF,fontSize:isMobile?20:26,fontWeight:500,color:V.fg,margin:"0 0 6px",lineHeight:1.4}}>{stepQ}</h2>
               {lv===0&&<p style={{fontSize:12,color:V.muted,margin:"0 0 24px"}}>「標準」か「オプション」かを表示しています。選択しない場合はスキップできます。{isMobile?"タップすると次へ進みます。":"ダブルクリックで次へ進みます。"}</p>}
@@ -4474,7 +4513,8 @@ export default function App(){
                       </div>
                       {/* テキストエリア */}
                       <div style={{padding:isMobile?"10px 12px":"12px 16px"}}>
-                        <div style={{fontSize:isMobile?13:14,fontWeight:600,color:V.fg,lineHeight:1.4}}>{card.label}</div>
+                        <div style={{fontSize:isMobile?13:14,fontWeight:600,color:V.fg,lineHeight:1.4}}>{card.label}{card.isGroup&&<span style={{color:V.muted,fontWeight:400}}> ›</span>}</div>
+                        {card.isGroup&&<div style={{fontSize:11,color:card.groupChosen?V.accent:V.muted,marginTop:4}}>{card.groupChosen?`選択中：${card.groupChosen}`:`${card.groupCount}色から選ぶ`}</div>}
                         {card.isBase&&<span style={{display:"inline-block",marginTop:4,fontSize:10,background:"#e8f5e9",color:"#2e7d32",padding:"2px 8px",borderRadius:10,fontWeight:600}}>標準</span>}
                       </div>
                     </div>
@@ -4751,8 +4791,8 @@ export default function App(){
                                       </>
                                     )}
                                   </div>
-                                  {l4Opts.map((l4,l4idx)=>(
-                                    <div key={l4.id} {...dropRowHandlers(l4idx,(from,to)=>handleDropSubOpt(l4Opts,from,to))} style={{marginLeft:40,marginTop:4,display:"flex",alignItems:"center",gap:8,padding:"4px 10px",background:"#fcfbf8",borderRadius:6,border:"1px dashed #e0d8cc"}}>
+                                  {l4Opts.map((l4,l4idx)=>{const l5Opts=getChildOpts(field,l4.value);return(<React.Fragment key={l4.id}>
+                                    <div {...dropRowHandlers(l4idx,(from,to)=>handleDropSubOpt(l4Opts,from,to))} style={{marginLeft:40,marginTop:4,display:"flex",alignItems:"center",gap:8,padding:"4px 10px",background:"#fcfbf8",borderRadius:6,border:"1px dashed #e0d8cc"}}>
                                       <div {...dragHandleProps(l4idx)} title="ドラッグで並び替え" style={{fontSize:13,color:"#8a7a6a",cursor:"grab",userSelect:"none",flexShrink:0}}>⠿</div>
                                       <div {...dropZoneHandlers(file=>handleUploadSubOptImage(l4,file))} style={{width:36,height:26,borderRadius:4,overflow:"hidden",flexShrink:0,background:"#eee",display:"flex",alignItems:"center",justifyContent:"center"}}>
                                         {l4.image_url?<img src={l4.image_url} style={{width:"100%",height:"100%",objectFit:"cover"}} onError={e=>e.currentTarget.style.display="none"}/>:<span style={{fontSize:12}}>📷</span>}
@@ -4777,11 +4817,43 @@ export default function App(){
                                             <input type="file" accept="image/*" style={{display:"none"}} disabled={subOptImgUploading===l4.id} onChange={e=>{if(e.target.files[0])handleUploadSubOptImage(l4,e.target.files[0]);e.target.value="";}}/>
                                           </label>
                                           <button onClick={()=>startEditSubOpt(l4)} style={{padding:"2px 8px",border:"1px solid #e0d8cc",borderRadius:4,background:"white",color:"#8a7a6a",cursor:"pointer",fontSize:10}}>編集</button>
+                                          <button onClick={()=>focusAddForm({spec_field:field,parent_value:l4.value,value:"",label:"",sort_order:String(l5Opts.length+1)})} style={{padding:"2px 8px",border:"1px solid #e0d8cc",borderRadius:4,background:"white",color:"#8a7a6a",cursor:"pointer",fontSize:10,whiteSpace:"nowrap"}}>＋色を追加</button>
                                           <button onClick={()=>handleDeleteSubOpt(l4.id)} style={{padding:"2px 8px",border:"1px solid #f5c6cb",borderRadius:4,background:"#fff5f5",color:"#c0392b",cursor:"pointer",fontSize:10}}>削除</button>
                                         </>
                                       )}
                                     </div>
-                                  ))}
+                                    {/* L5（例：扉カラー › グレード › 色） */}
+                                    {l5Opts.map((l5,l5idx)=>(
+                                      <div key={l5.id} {...dropRowHandlers(l5idx,(from,to)=>handleDropSubOpt(l5Opts,from,to))} style={{marginLeft:58,marginTop:3,display:"flex",alignItems:"center",gap:8,padding:"3px 10px",background:"#fffdf9",borderRadius:6,border:"1px dotted #e6dccd"}}>
+                                        <div {...dragHandleProps(l5idx)} title="ドラッグで並び替え" style={{fontSize:12,color:"#a89a8a",cursor:"grab",userSelect:"none",flexShrink:0}}>⠿</div>
+                                        <div {...dropZoneHandlers(file=>handleUploadSubOptImage(l5,file))} style={{width:30,height:22,borderRadius:4,overflow:"hidden",flexShrink:0,background:"#eee",display:"flex",alignItems:"center",justifyContent:"center"}}>
+                                          {l5.image_url?<img src={l5.image_url} style={{width:"100%",height:"100%",objectFit:"cover"}} onError={e=>e.currentTarget.style.display="none"}/>:<span style={{fontSize:11}}>📷</span>}
+                                        </div>
+                                        {editingSubOptId===l5.id?(
+                                          <div style={{flex:1,display:"flex",gap:6,alignItems:"center",flexWrap:"wrap"}}>
+                                            <input value={editSubOptDraft.value} onChange={e=>setEditSubOptDraft(d=>({...d,value:e.target.value}))} placeholder="value（識別値）" style={{width:100,padding:"4px 6px",border:"1px solid #a89a8a",borderRadius:4,fontSize:11}}/>
+                                            <input value={editSubOptDraft.label} onChange={e=>setEditSubOptDraft(d=>({...d,label:e.target.value}))} placeholder="表示名（省略可）" style={{width:120,padding:"4px 6px",border:"1px solid #a89a8a",borderRadius:4,fontSize:11}}/>
+                                            <input type="number" value={editSubOptDraft.price_delta} onChange={e=>setEditSubOptDraft(d=>({...d,price_delta:e.target.value}))} placeholder="差額(円)" style={{width:80,padding:"4px 6px",border:"1px solid #a89a8a",borderRadius:4,fontSize:11}}/>
+                                            <button onClick={()=>handleSaveSubOptEdit(l5,l5Opts)} disabled={subOptSaving} style={{fontSize:11,padding:"4px 10px",border:"none",borderRadius:4,background:"#a89a8a",color:"white",cursor:"pointer"}}>✓</button>
+                                            <button onClick={()=>setEditingSubOptId(null)} style={{fontSize:11,padding:"4px 10px",border:"1px solid #d4cfc5",borderRadius:4,background:"white",cursor:"pointer"}}>✕</button>
+                                          </div>
+                                        ):(
+                                          <>
+                                            <div style={{flex:1,fontSize:11}}>
+                                              <span>{l5.label||l5.value}</span>
+                                              <span style={{marginLeft:8,fontSize:11,color:l5.price_delta>0?"#c65a00":l5.price_delta<0?"#1e7c3f":"#888"}}>{l5.price_delta>0?"+":""}{Math.round(l5.price_delta/10000)}万円</span>
+                                            </div>
+                                            <label style={{padding:"2px 8px",border:"1px solid #e6dccd",borderRadius:4,background:"white",color:"#8a7a6a",cursor:subOptImgUploading===l5.id?"not-allowed":"pointer",fontSize:10,whiteSpace:"nowrap",display:"flex",alignItems:"center",gap:4}}>
+                                              {subOptImgUploading===l5.id?"⏳":"📷 画像"}
+                                              <input type="file" accept="image/*" style={{display:"none"}} disabled={subOptImgUploading===l5.id} onChange={e=>{if(e.target.files[0])handleUploadSubOptImage(l5,e.target.files[0]);e.target.value="";}}/>
+                                            </label>
+                                            <button onClick={()=>startEditSubOpt(l5)} style={{padding:"2px 8px",border:"1px solid #e6dccd",borderRadius:4,background:"white",color:"#8a7a6a",cursor:"pointer",fontSize:10}}>編集</button>
+                                            <button onClick={()=>handleDeleteSubOpt(l5.id)} style={{padding:"2px 8px",border:"1px solid #f5c6cb",borderRadius:4,background:"#fff5f5",color:"#c0392b",cursor:"pointer",fontSize:10}}>削除</button>
+                                          </>
+                                        )}
+                                      </div>
+                                    ))}
+                                  </React.Fragment>);})}
                                   </div>
                                   );
                                 })}
