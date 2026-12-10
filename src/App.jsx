@@ -101,6 +101,15 @@ function mergedFieldDefs(fieldConfigs){
   return Object.values(byKey).sort((a,b)=>a.sort_order-b.sort_order||a.key.localeCompare(b.key));
 }
 function visibleFieldDefs(fieldConfigs){return mergedFieldDefs(fieldConfigs).filter(f=>f.enabled!==false);}
+// お客様向け仕様選択の大分類（左カテゴリ欄の見出し）。ここに無い項目は「その他」
+const SPEC_GROUPS=[
+  {key:"exterior",label:"外観",icon:"🏠",fields:["roof","outerWall","outerWall2","eaveGutter","fasciaBoard","porchTile","entranceDoor","sashColor"]},
+  {key:"interior",label:"内装",icon:"🛋️",fields:["sashColorInterior","floorMaterial","washroomFloor","stair","interiorDoor","handrailCap","trim","baseboard","kitchenCap","wallpaper","genkanstrage","closetShelving"]},
+  {key:"water",label:"水回り",icon:"🚰",fields:["kitchen","bath","washroom","toilet"]},
+  {key:"performance",label:"断熱・性能",icon:"🛡️",fields:["ceilingInsulation","wallInsulation","floorInsulation","insulationGrade","ventilation","longLife","damper"]},
+  {key:"equipment",label:"設備",icon:"⚡",fields:["solarKw","batteryKwh","ecocute","intercom"]},
+];
+function specGroupOf(fieldKey){return SPEC_GROUPS.find(g=>g.fields.includes(fieldKey))||{key:"other",label:"その他",icon:"📦",fields:[]};}
 // お客様ウィザードには出さないが、事例編集フォーム上は存在する項目（サッシ材質・耐震等級）
 const NON_WIZARD_SPEC_FIELDS=[{key:"sash",label:"サッシ"},{key:"quakeGrade",label:"耐震等級"}];
 // 仕様価格設定・サブオプション管理など「管理画面」側で扱う全項目（表示/非表示に関わらず全部・並び順は維持）
@@ -2555,6 +2564,7 @@ export default function App(){
   // メニュー型カテゴリ内のグループ（例：扉カラー › 鏡面 › 色）。カテゴリを切り替えたら必ず解除する
   const [menuGroup,setMenuGroup]=useState(null);
   const setMenuCategory=v=>{setMenuCategoryRaw(v);setMenuGroup(null);};
+  const [sideGroupOpen,setSideGroupOpen]=useState({});// 左カテゴリ欄の大分類の開閉（未指定は現在の項目を含む分類だけ開く）
   const menuDrillAt=useRef(0);// 階層を開いた直後のクリック（ダブルクリックの2回目）で誤選択しないためのガード
   const [newOptField,setNewOptField]=useState("");
   const [newOptValue,setNewOptValue]=useState("");
@@ -4080,7 +4090,11 @@ export default function App(){
         const SERIF="'Noto Serif JP',Georgia,'Times New Roman',serif";
 
         // 項目の並び順・表示/非表示・追加項目は管理画面（項目の並び替え）で設定可能
-        const ALL_FIELDS=visibleFieldDefs(fieldConfigs).map(f=>({key:f.key,label:f.label,q:f.q,opts:BUILTIN_SPEC_FIELDS.find(b=>b.key===f.key)?.opts,isMenu:!!f.isMenu}));
+        // 大分類ごとにまとめて並べる（左カテゴリ欄の並びと「次へ」の順番を一致させる）
+        const GROUP_ORDER=[...SPEC_GROUPS.map(g=>g.key),"other"];
+        const ALL_FIELDS=visibleFieldDefs(fieldConfigs).map((f,i)=>({key:f.key,label:f.label,q:f.q,opts:BUILTIN_SPEC_FIELDS.find(b=>b.key===f.key)?.opts,isMenu:!!f.isMenu,group:specGroupOf(f.key),_i:i}))
+          .sort((a,b)=>GROUP_ORDER.indexOf(a.group.key)-GROUP_ORDER.indexOf(b.group.key)||a._i-b._i);
+        const FIELD_GROUPS=GROUP_ORDER.map(gk=>{const items=ALL_FIELDS.map((f,i)=>({f,i})).filter(x=>x.f.group.key===gk);return items.length?{...items[0].f.group,items}:null;}).filter(Boolean);
 
         const baseSpecs=c.specs||{};
         const cs=customerSpecs||{...baseSpecs};
@@ -4428,9 +4442,12 @@ export default function App(){
             {/* モバイル：横スクロールのカテゴリタブ */}
             {isMobile&&(
               <div style={{display:"flex",gap:6,overflowX:"auto",padding:"10px 14px",background:V.card,borderBottom:`1px solid ${V.border}`,position:"sticky",top:56,zIndex:90}}>
-                {ALL_FIELDS.map((f,i)=>{const active=i===fi;const done=!!cs[f.key];return(
+                {FIELD_GROUPS.map(g=>(<React.Fragment key={g.key}>
+                <span style={{flex:"0 0 auto",alignSelf:"center",fontSize:11,fontWeight:700,color:V.muted,padding:"0 2px 0 6px",whiteSpace:"nowrap"}}>{g.icon}{g.label}</span>
+                {g.items.map(({f,i})=>{const active=i===fi;const done=!!cs[f.key];return(
                   <button key={f.key} ref={el=>{if(!el)return;if(active&&!el.dataset.centered){el.dataset.centered="1";const p=el.parentElement;p.scrollLeft=el.offsetLeft-p.clientWidth/2+el.clientWidth/2;}else if(!active)delete el.dataset.centered;}} onClick={()=>jumpToField(i)} style={{flex:"0 0 auto",padding:"6px 12px",borderRadius:16,border:`1px solid ${active?V.accent:V.border}`,background:active?V.accent:done?"#e8f0fb":V.card,color:active?"white":V.fg,fontSize:12,fontWeight:active?700:500,fontFamily:SANS,cursor:"pointer",whiteSpace:"nowrap",display:"inline-flex",alignItems:"center",gap:5}}>{(()=>{const th=fieldThumb(f);return th?<span style={{width:16,height:16,borderRadius:"50%",overflow:"hidden",position:"relative",flexShrink:0,background:th.img?"#e8ecf0":th.grad,border:"1px solid rgba(0,0,0,.1)"}}>{th.img&&<img src={th.img} alt="" loading="lazy" style={{position:"absolute",inset:0,width:"100%",height:"100%",objectFit:"cover"}}/>}</span>:null;})()}{f.label}{cs[f.key]&&cs[f.key]!==(baseSpecs[f.key]||"")&&<span style={{width:6,height:6,borderRadius:"50%",background:"#c65a00",flexShrink:0}}/>}</button>
                 );})}
+                </React.Fragment>))}
                 <button onClick={()=>{setMenuCategory(null);setWizardLevel(99);window.scrollTo(0,0);}} style={{flex:"0 0 auto",padding:"6px 12px",borderRadius:16,border:`1px solid ${V.border}`,background:V.card,color:"#1e7c3f",fontSize:12,fontWeight:700,fontFamily:SANS,cursor:"pointer",whiteSpace:"nowrap"}}>確認 ✓</button>
               </div>
             )}
@@ -4440,22 +4457,71 @@ export default function App(){
             {showSide&&(
               <aside style={{width:260,flexShrink:0,position:"sticky",top:68,maxHeight:`calc(100vh - ${bpTotal>0?220:150}px)`,overflowY:"auto",padding:"24px 0 24px 20px"}}>
                 <div style={{fontSize:11,fontWeight:700,color:V.muted,letterSpacing:".1em",margin:"0 0 8px 4px"}}>カテゴリ</div>
-                <div style={{display:"flex",flexDirection:"column",gap:4}}>
-                  {ALL_FIELDS.map((f,i)=>{
-                    const active=i===fi;const sum=fieldSummary(f);const changed=!!cs[f.key]&&cs[f.key]!==(baseSpecs[f.key]||"");const th=fieldThumb(f);
+                <div style={{display:"flex",flexDirection:"column",gap:6}}>
+                  {FIELD_GROUPS.map(g=>{
+                    const activeGroup=ALL_FIELDS[fi]?.group.key===g.key;
+                    const open=sideGroupOpen[g.key]??activeGroup;
+                    const doneN=g.items.filter(({f})=>!!cs[f.key]).length;
+                    const changedN=g.items.filter(({f})=>cs[f.key]&&cs[f.key]!==(baseSpecs[f.key]||"")).length;
                     return(
-                      <div key={f.key} onClick={()=>jumpToField(i)} title={sum||f.label} style={{padding:"8px 10px 8px 12px",borderRadius:8,cursor:"pointer",background:active?V.accent:"transparent",border:`1px solid ${active?V.accent:"transparent"}`,transition:"background .12s",display:"flex",alignItems:"center",gap:6}}
-                        onMouseEnter={e=>{if(!active)e.currentTarget.style.background="#e8eef7";}} onMouseLeave={e=>{if(!active)e.currentTarget.style.background="transparent";}}>
-                        <span style={{width:16,fontSize:12,color:active?"white":sum?"#1e7c3f":"#c0c8d4",flexShrink:0,alignSelf:"flex-start",marginTop:1}}>{sum?"✓":"○"}</span>
-                        <div style={{flex:1,minWidth:0}}>
-                          <div style={{fontSize:13,fontWeight:active?700:500,color:active?"white":V.fg}}>{f.label}</div>
-                          {sum&&<div style={{fontSize:11,color:active?"rgba(255,255,255,.8)":V.muted,marginTop:2,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{sum}</div>}
+                      <div key={g.key}>
+                        {/* 大分類の見出し（クリックで開閉） */}
+                        <div onClick={()=>setSideGroupOpen(s=>({...s,[g.key]:!open}))} style={{display:"flex",alignItems:"center",gap:8,padding:"9px 10px",borderRadius:8,cursor:"pointer",background:activeGroup?"#e3ebf7":"#eef1f5",userSelect:"none"}}>
+                          <span style={{fontSize:15}}>{g.icon}</span>
+                          <span style={{flex:1,fontSize:13,fontWeight:700,color:V.primary}}>{g.label}</span>
+                          {changedN>0&&<span title="標準から変更した項目数" style={{fontSize:10,fontWeight:700,color:"white",background:"#c65a00",borderRadius:8,padding:"1px 6px"}}>{changedN}</span>}
+                          <span style={{fontSize:11,color:V.muted}}>{doneN}/{g.items.length}</span>
+                          <span style={{fontSize:11,color:V.muted,transform:open?"rotate(90deg)":"none",transition:"transform .15s"}}>▶</span>
                         </div>
-                        {changed&&<span title="標準から変更" style={{width:7,height:7,borderRadius:"50%",background:active?"#ffc070":"#c65a00",flexShrink:0}}/>}
-                        {th&&(
-                          <span style={{width:34,height:34,borderRadius:6,overflow:"hidden",flexShrink:0,position:"relative",background:th.img?"#e8ecf0":th.grad,border:`1px solid ${active?"rgba(255,255,255,.6)":V.border}`}}>
-                            {th.img&&<img src={th.img} alt="" loading="lazy" style={{position:"absolute",inset:0,width:"100%",height:"100%",objectFit:"cover"}} onError={e=>{e.currentTarget.style.display="none";}}/>}
-                          </span>
+                        {open&&(
+                          <div style={{display:"flex",flexDirection:"column",gap:2,margin:"4px 0 0 8px",paddingLeft:8,borderLeft:`2px solid ${V.border}`}}>
+                            {g.items.map(({f,i})=>{
+                              const active=i===fi;const sum=fieldSummary(f);const changed=!!cs[f.key]&&cs[f.key]!==(baseSpecs[f.key]||"");const th=fieldThumb(f);
+                              // 水回り（メニュー型）は商品を選ぶと詳細カテゴリ（扉カラー・ワークトップ等）を入れ子で表示
+                              const prod=f.isMenu?(cs[f.key+"_sub1"]||""):"";
+                              const subCats=prod?subOptions.filter(o=>o.spec_field===f.key&&o.parent_value===prod).sort((a,b)=>a.sort_order-b.sort_order):[];
+                              const catsObj=cs[f.key+"_cats"]||{};
+                              return(
+                                <div key={f.key}>
+                                  <div onClick={()=>jumpToField(i)} title={sum||f.label} style={{padding:"7px 8px 7px 8px",borderRadius:8,cursor:"pointer",background:active?V.accent:"transparent",transition:"background .12s",display:"flex",alignItems:"center",gap:6}}
+                                    onMouseEnter={e=>{if(!active)e.currentTarget.style.background="#e8eef7";}} onMouseLeave={e=>{if(!active)e.currentTarget.style.background="transparent";}}>
+                                    <span style={{width:14,fontSize:12,color:active?"white":sum?"#1e7c3f":"#c0c8d4",flexShrink:0,alignSelf:"flex-start",marginTop:1}}>{sum?"✓":"○"}</span>
+                                    <div style={{flex:1,minWidth:0}}>
+                                      <div style={{fontSize:13,fontWeight:active?700:500,color:active?"white":V.fg}}>{f.label}</div>
+                                      {sum&&<div style={{fontSize:11,color:active?"rgba(255,255,255,.8)":V.muted,marginTop:2,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{sum}</div>}
+                                    </div>
+                                    {changed&&<span title="標準から変更" style={{width:7,height:7,borderRadius:"50%",background:active?"#ffc070":"#c65a00",flexShrink:0}}/>}
+                                    {th&&(
+                                      <span style={{width:30,height:30,borderRadius:6,overflow:"hidden",flexShrink:0,position:"relative",background:th.img?"#e8ecf0":th.grad,border:`1px solid ${active?"rgba(255,255,255,.6)":V.border}`}}>
+                                        {th.img&&<img src={th.img} alt="" loading="lazy" style={{position:"absolute",inset:0,width:"100%",height:"100%",objectFit:"cover"}} onError={e=>{e.currentTarget.style.display="none";}}/>}
+                                      </span>
+                                    )}
+                                  </div>
+                                  {subCats.length>0&&(
+                                    <div style={{display:"flex",flexDirection:"column",gap:1,margin:"2px 0 4px 22px",paddingLeft:8,borderLeft:`1px dashed ${V.border}`}}>
+                                      {subCats.map(cat=>{
+                                        const ch=catChoice(f.key,cat.value,catsObj[cat.value]);
+                                        const subActive=active&&lv===2&&menuCategory===cat.value;
+                                        const img=ch.opt?.image_url;
+                                        return(
+                                          <div key={cat.value} onClick={e=>{e.stopPropagation();setSpecSelectTab(i);setWizardLevel(2);setMenuCategory(cat.value);window.scrollTo(0,0);}} title={choiceLabel(ch,"未選択")}
+                                            style={{display:"flex",alignItems:"center",gap:6,padding:"5px 6px",borderRadius:6,cursor:"pointer",background:subActive?"#dbe6f6":"transparent"}}
+                                            onMouseEnter={e=>{if(!subActive)e.currentTarget.style.background="#eef2f8";}} onMouseLeave={e=>{if(!subActive)e.currentTarget.style.background="transparent";}}>
+                                            <span style={{fontSize:10,color:ch.opt?"#1e7c3f":"#c0c8d4",width:10}}>{ch.opt?"✓":"・"}</span>
+                                            <div style={{flex:1,minWidth:0}}>
+                                              <div style={{fontSize:12,fontWeight:subActive?700:500,color:V.fg}}>{cat.label||cat.value}</div>
+                                              {ch.opt&&<div style={{fontSize:10,color:V.muted,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{choiceLabel(ch,"")}</div>}
+                                            </div>
+                                            {img&&<span style={{width:20,height:20,borderRadius:4,overflow:"hidden",flexShrink:0,position:"relative",border:`1px solid ${V.border}`}}><img src={img} alt="" loading="lazy" style={{position:"absolute",inset:0,width:"100%",height:"100%",objectFit:"cover"}}/></span>}
+                                          </div>
+                                        );
+                                      })}
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
                         )}
                       </div>
                     );
